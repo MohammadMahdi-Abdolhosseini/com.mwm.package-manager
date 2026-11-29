@@ -1,0 +1,4 @@
+{
+  "name": "Mwm.PackageManager.Editor",
+  "includePlatforms": ["Editor"]
+}

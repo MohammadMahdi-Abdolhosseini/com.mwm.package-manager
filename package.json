@@ -1,0 +1,8 @@
+{
+  "name": "com.mwm.package-manager",
+  "version": "0.1.0",
+  "displayName": "MWM Package Manager",
+  "description": "Install, update, and remove MWM packages from the Unity Editor.",
+  "unity": "6000.0",
+  "dependencies": { "com.unity.nuget.newtonsoft-json": "3.2.2" }
+}

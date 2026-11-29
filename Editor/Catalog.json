@@ -1,0 +1,297 @@
+{
+  "entries": [
+    {
+      "id": "com.mwm.analytics",
+      "title": "MWM Analytics",
+      "version": "0.1.1",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.analytics.git#v0.1.1",
+      "bundle": false,
+      "requires": [],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.android-store-builds",
+      "title": "MWM Android Store Builds",
+      "version": "0.1.3",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.android-store-builds.git#v0.1.3",
+      "bundle": false,
+      "requires": [],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.audio",
+      "title": "MWM Audio",
+      "version": "0.1.0",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.audio.git#v0.1.0",
+      "bundle": false,
+      "requires": [
+        {
+          "version": "0.1.1",
+          "id": "com.mwm.pool"
+        }
+      ],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.audio.ugui",
+      "title": "MWM Audio uGUI",
+      "version": "0.1.0",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.audio.ugui.git#v0.1.0",
+      "bundle": false,
+      "requires": [
+        {
+          "version": "0.1.0",
+          "id": "com.mwm.audio"
+        }
+      ],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.bundle.audio",
+      "title": "MWM Audio Bundle",
+      "version": "0.1.1",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.bundle.audio.git#v0.1.1",
+      "bundle": true,
+      "requires": [
+        {
+          "version": "0.1.0",
+          "id": "com.mwm.audio"
+        },
+        {
+          "version": "0.1.0",
+          "id": "com.mwm.audio.ugui"
+        }
+      ],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.bundle.motions",
+      "title": "MWM Motions Bundle",
+      "version": "0.1.1",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.bundle.motions.git#v0.1.1",
+      "bundle": true,
+      "requires": [
+        {
+          "version": "0.1.3",
+          "id": "com.mwm.motion"
+        }
+      ],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.bundle.payments",
+      "title": "MWM Payments & Storefront Bundle",
+      "version": "0.1.2",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.bundle.payments.git#v0.1.2",
+      "bundle": true,
+      "requires": [
+        {
+          "version": "0.1.3",
+          "id": "com.mwm.purchases"
+        },
+        {
+          "version": "0.1.3",
+          "id": "com.mwm.purchases.bazaar"
+        },
+        {
+          "version": "0.1.2",
+          "id": "com.mwm.purchases.myket"
+        },
+        {
+          "version": "0.1.2",
+          "id": "com.mwm.store-listings"
+        },
+        {
+          "version": "0.1.3",
+          "id": "com.mwm.android-store-builds"
+        }
+      ],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.bundle.persistence",
+      "title": "MWM Persistence Bundle",
+      "version": "0.1.1",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.bundle.persistence.git#v0.1.1",
+      "bundle": true,
+      "requires": [
+        {
+          "version": "0.1.2",
+          "id": "com.mwm.persistence"
+        },
+        {
+          "version": "0.1.1",
+          "id": "com.mwm.level-progression"
+        }
+      ],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.bundle.runtime",
+      "title": "MWM Runtime Bundle",
+      "version": "0.1.1",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.bundle.runtime.git#v0.1.1",
+      "bundle": true,
+      "requires": [
+        {
+          "version": "0.1.2",
+          "id": "com.mwm.pool"
+        },
+        {
+          "version": "0.4.1",
+          "id": "com.mwm.tick"
+        }
+      ],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.level-progression",
+      "title": "MWM Level Progression",
+      "version": "0.1.1",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.level-progression.git#v0.1.1",
+      "bundle": false,
+      "requires": [
+        {
+          "version": "0.1.1",
+          "id": "com.mwm.persistence"
+        }
+      ],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.motion",
+      "title": "MWM Motion",
+      "version": "0.1.3",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.motion.git#v0.1.3",
+      "bundle": false,
+      "requires": [
+        {
+          "version": "0.3.0",
+          "id": "com.mwm.tick"
+        }
+      ],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.motion.dotween",
+      "title": "MWM DOTween Motion",
+      "version": "0.1.2",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.motion.dotween.git#v0.1.2",
+      "bundle": false,
+      "requires": [
+        {
+          "version": "0.3.0",
+          "id": "com.mwm.tick"
+        }
+      ],
+      "dotween": true
+    },
+    {
+      "id": "com.mwm.persistence",
+      "title": "MWM Persistence",
+      "version": "0.1.2",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.persistence.git#v0.1.2",
+      "bundle": false,
+      "requires": [],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.pool",
+      "title": "MWM Prefab Pool",
+      "version": "0.1.2",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.pool.git#v0.1.2",
+      "bundle": false,
+      "requires": [],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.purchases",
+      "title": "MWM Purchases",
+      "version": "0.1.3",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.purchases.git#v0.1.3",
+      "bundle": false,
+      "requires": [],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.purchases.bazaar",
+      "title": "MWM Bazaar Billing",
+      "version": "0.1.3",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.purchases.bazaar.git#v0.1.3",
+      "bundle": false,
+      "requires": [
+        {
+          "version": "0.1.0",
+          "id": "com.mwm.purchases"
+        },
+        {
+          "version": "0.1.0",
+          "id": "com.mwm.poolakey.unity"
+        }
+      ],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.purchases.myket",
+      "title": "MWM Myket Billing",
+      "version": "0.1.2",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.purchases.myket.git#v0.1.2",
+      "bundle": false,
+      "requires": [
+        {
+          "version": "0.1.0",
+          "id": "com.mwm.purchases"
+        }
+      ],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.scene",
+      "title": "MWM Scene",
+      "version": "0.1.6",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.scene.git#v0.1.6",
+      "bundle": false,
+      "requires": [],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.store-listings",
+      "title": "MWM Store Listings",
+      "version": "0.1.2",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.store-listings.git#v0.1.2",
+      "bundle": false,
+      "requires": [],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.tick",
+      "title": "MWM Tick Scheduler",
+      "version": "0.4.1",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.tick.git#v0.4.1",
+      "bundle": false,
+      "requires": [],
+      "dotween": false
+    },
+    {
+      "id": "com.mwm.ui.particles",
+      "title": "MWM UI Particles",
+      "version": "0.1.2",
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.ui.particles.git#v0.1.2",
+      "bundle": false,
+      "requires": [
+        {
+          "version": "0.1.1",
+          "id": "com.mwm.pool"
+        }
+      ],
+      "dotween": false
+    },
+    {
+      "url": "https://github.com/MohammadMahdi-Abdolhosseini/PoolakeyUnitySdk.git?path=/Packages/com.mwm.poolakey.unity#mwm-upm-v0.1.0",
+      "version": "0.1.0",
+      "title": "Poolakey Unity Bridge",
+      "id": "com.mwm.poolakey.unity",
+      "requires": []
+    }
+  ]
+}
