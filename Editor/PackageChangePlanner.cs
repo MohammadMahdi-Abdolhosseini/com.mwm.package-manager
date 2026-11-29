@@ -66,6 +66,12 @@ namespace Mwm.PackageManager.Editor
         {
             var rootList = roots.Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList();
             var desired = Resolve(rootList);
+            var minimums = desired.Values.SelectMany(entry => entry.requires)
+                .GroupBy(requirement => requirement.id)
+                .ToDictionary(group => group.Key, group => group.Max(requirement => Version.Parse(requirement.version)));
+            foreach (var root in rootList)
+                minimums[root] = Version.Parse(desired[root].version);
+
             var plan = new PackagePlan
             {
                 Next = new ProjectSelection { schema = 1, roots = rootList }
@@ -80,11 +86,18 @@ namespace Mwm.PackageManager.Editor
 
                 if (!owned && (source != null || package?.Embedded == true))
                 {
-                    if (!Satisfies(package?.Version, entry.version))
-                        throw new InvalidOperationException($"{entry.id} needs {entry.version} or newer. Update its existing installation in Unity Package Manager first.");
+                    string minimum = minimums[entry.id].ToString();
+                    if (!Satisfies(package?.Version, minimum))
+                        throw new InvalidOperationException($"{entry.id} needs {minimum} or newer. Update its existing installation in Unity Package Manager first.");
                     continue;
                 }
 
+                if (owned && Version.TryParse(package?.Version, out var installedVersion) &&
+                    installedVersion > Version.Parse(entry.version))
+                {
+                    plan.Next.owned.Add(entry.id, source);
+                    continue;
+                }
                 if (source == null || source != entry.url)
                     plan.Add.Add(entry.id, entry.url);
                 plan.Next.owned.Add(entry.id, entry.url);
