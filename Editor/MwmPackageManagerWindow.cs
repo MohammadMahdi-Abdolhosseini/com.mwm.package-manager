@@ -30,6 +30,7 @@ namespace Mwm.PackageManager.Editor
         private ScrollView packages;
         private ScrollView details;
         private Label status;
+        private VisualElement statusIcon;
 
         [MenuItem("Tools/MWM/Package Manager")]
         private static void Open() => GetWindow<MwmPackageManagerWindow>("MWM Packages");
@@ -57,6 +58,7 @@ namespace Mwm.PackageManager.Editor
                 PackageOperation.Refresh();
                 CheckForManagerUpdate();
             }) { tooltip = "Refresh packages and check for a manager update" };
+            refresh.AddToClassList("mwm-refresh");
             refresh.Add(EditorIcon("Refresh", "↻"));
             header.Add(refresh);
             managerUpdate = new ToolbarButton(() =>
@@ -83,8 +85,14 @@ namespace Mwm.PackageManager.Editor
             columns.RegisterCallback<GeometryChangedEvent>(evt =>
                 columns.EnableInClassList("mwm-stacked", evt.newRect.width < 540));
             status = new Label { tooltip = "Package operation status" };
-            status.AddToClassList("mwm-status");
-            root.Add(status);
+            status.AddToClassList("mwm-status-text");
+            var footer = new VisualElement();
+            footer.AddToClassList("mwm-status");
+            statusIcon = new VisualElement();
+            statusIcon.AddToClassList("mwm-status-icon");
+            footer.Add(statusIcon);
+            footer.Add(status);
+            root.Add(footer);
             refresh.SetEnabled(!PackageOperation.Busy);
 
             try
@@ -323,9 +331,13 @@ namespace Mwm.PackageManager.Editor
             if (setupDotween)
                 review.Add(StyledLabel("Set up DOTween (download the official free release if missing)", "mwm-copy"));
             foreach (var entry in preview.Add)
-                review.Add(StyledLabel((PackageOperation.Direct.ContainsKey(entry.Key) ? "Update " : "Add ") + entry.Key, "mwm-copy"));
+            {
+                bool update = PackageOperation.Direct.ContainsKey(entry.Key);
+                review.Add(ChangeRow((update ? "Update " : "Add ") + entry.Key,
+                    update ? "↑" : "+", update ? "mwm-change-update" : "mwm-change-add"));
+            }
             foreach (var id in preview.Remove)
-                review.Add(StyledLabel("Remove " + id, "mwm-copy"));
+                review.Add(ChangeRow("Remove " + id, "−", "mwm-change-remove"));
             if (preview.Add.Count == 0 && preview.Remove.Count == 0)
                 review.Add(StyledLabel("No package files will change.", "mwm-copy"));
             var apply = new Button(() =>
@@ -341,6 +353,16 @@ namespace Mwm.PackageManager.Editor
             }) { text = "Apply" };
             apply.AddToClassList("mwm-apply");
             review.Add(apply);
+        }
+
+        private static VisualElement ChangeRow(string text, string symbol, string className)
+        {
+            var row = new VisualElement();
+            row.AddToClassList("mwm-change");
+            row.Add(StyledLabel(symbol, "mwm-change-symbol"));
+            row.Add(StyledLabel(text, "mwm-copy"));
+            row.AddToClassList(className);
+            return row;
         }
 
         private static bool CanUpdate(Entry entry, InstalledPackage installed) =>
@@ -430,8 +452,14 @@ namespace Mwm.PackageManager.Editor
                 releaseError != null ? "Manager update check failed. Refresh to retry." :
                 message ?? "";
             status.tooltip = releaseError ?? "Package operation status";
-            status.EnableInClassList("mwm-status-error", !PackageOperation.Busy &&
-                (PackageOperation.HasError || DotweenSetup.Error != null || releaseError != null));
+            bool working = PackageOperation.Busy || DotweenSetup.Busy || releaseCheck != null;
+            bool error = !working && (PackageOperation.HasError || DotweenSetup.Error != null || releaseError != null);
+            status.EnableInClassList("mwm-status-error", error);
+            statusIcon.Clear();
+            statusIcon.style.display = string.IsNullOrEmpty(status.text) ? DisplayStyle.None : DisplayStyle.Flex;
+            if (!string.IsNullOrEmpty(status.text))
+                statusIcon.Add(error ? EditorIcon("console.erroricon.sml", "!") :
+                    working ? EditorIcon("Refresh", "↻") : EditorIcon("TestPassed", "✓"));
         }
 
         private static VisualElement EditorIcon(string name, string fallback)

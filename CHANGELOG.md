@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.5] - 2026-11-30
+
+- Center the refresh icon and add visual feedback for package change previews and operation status.
+
 ## [0.1.4]
 
 - Set up the official free DOTween release and wait for the required modules to compile before installing MWM DOTween Motion.
