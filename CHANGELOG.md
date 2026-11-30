@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.4]
 
 - Set up the official free DOTween release and wait for the required modules to compile before installing MWM DOTween Motion.
 
