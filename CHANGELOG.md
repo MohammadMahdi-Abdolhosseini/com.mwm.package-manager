@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.2]
 
 - Show the latest stable manager update as a versioned toolbar action.
 - Render catalog names and versions with explicit light- and dark-theme text colors.
