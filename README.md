@@ -2,10 +2,10 @@
 
 An Editor tool for Unity 6 projects. Git must be available to Unity to resolve the pinned remote packages.
 
-Install the manager through Unity Package Manager using **Install package from git URL** after the first release is published.
+Install the manager through Unity Package Manager using **Install package from git URL**.
 
 ```text
-https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.package-manager.git#v0.1.0
+https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.package-manager.git#v0.1.1
 ```
 
 Open **Tools > MWM > Package Manager**. Select a bundle or individual package, choose **Install**, **Update**, or **Remove**, then review and apply the proposed changes. Payments & Storefront includes the pinned Poolakey Git package. The catalog ships with the manager. New catalog versions arrive through manager releases.

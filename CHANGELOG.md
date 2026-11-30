@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.1]
 
 - Redesign the MWM Packages window with grouped catalog rows, persistent selection, version indicators, and a dedicated change preview.
 - Group manager controls in the toolbar and place feedback beside the relevant action.
