@@ -23,6 +23,7 @@ namespace Mwm.PackageManager.Editor
         private static Journal journal;
         internal static bool Busy => list != null || mutation != null;
         internal static string Message { get; private set; }
+        internal static bool HasError { get; private set; }
         internal static bool Ready { get; private set; }
         internal static ProjectSelection Selection { get; private set; }
         internal static Dictionary<string, InstalledPackage> Installed { get; private set; }
@@ -40,6 +41,7 @@ namespace Mwm.PackageManager.Editor
             if (Busy)
                 return;
             Ready = false;
+            HasError = false;
             try
             {
                 Selection = File.Exists(StatePath) ? Read<ProjectSelection>(StatePath) : new ProjectSelection { schema = 1 };
@@ -56,6 +58,7 @@ namespace Mwm.PackageManager.Editor
             catch (Exception exception)
             {
                 Message = exception.Message;
+                HasError = true;
             }
             Changed?.Invoke();
         }
@@ -64,6 +67,7 @@ namespace Mwm.PackageManager.Editor
         {
             if (Busy || !Ready || journal != null)
                 return;
+            HasError = false;
             try
             {
                 var current = ReadDirect();
@@ -90,6 +94,7 @@ namespace Mwm.PackageManager.Editor
             catch (Exception exception)
             {
                 Message = exception.Message;
+                HasError = true;
             }
             Changed?.Invoke();
         }
@@ -102,6 +107,7 @@ namespace Mwm.PackageManager.Editor
                 !source.StartsWith("https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.package-manager.git#", StringComparison.Ordinal))
             {
                 Message = "Install the manager from its Git URL before using this update action.";
+                HasError = true;
                 Changed?.Invoke();
                 return;
             }
@@ -145,6 +151,7 @@ namespace Mwm.PackageManager.Editor
             {
                 Ready = false;
                 Message = exception.Message;
+                HasError = true;
                 Changed?.Invoke();
             }
         }
@@ -169,6 +176,7 @@ namespace Mwm.PackageManager.Editor
             journal = null;
             Message = completed ? "Packages updated." :
                 (Message ?? "Some changes did not complete.") + " Review the installed packages and retry.";
+            HasError = !completed;
         }
 
         private static Dictionary<string, string> ReadDirect()

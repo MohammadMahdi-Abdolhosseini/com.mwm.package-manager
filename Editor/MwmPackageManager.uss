@@ -1,0 +1,187 @@
+.mwm-window {
+    flex-grow: 1;
+}
+
+.mwm-toolbar {
+    flex-shrink: 0;
+    height: 28px;
+    padding-left: 6px;
+    padding-right: 6px;
+}
+
+.mwm-search {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    width: auto;
+    margin-right: 8px;
+}
+
+.mwm-panes {
+    flex-direction: row;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-height: 0;
+}
+
+.mwm-catalog {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    min-height: 0;
+    border-right-width: 1px;
+}
+
+.mwm-details {
+    flex-grow: 2;
+    flex-basis: 0;
+    min-width: 0;
+    min-height: 0;
+}
+
+.mwm-details .unity-scroll-view__content-container {
+    padding: 14px 16px;
+}
+
+.mwm-stacked {
+    flex-direction: column;
+}
+
+.mwm-stacked .mwm-catalog {
+    flex-grow: 2;
+    border-right-width: 0;
+    border-bottom-width: 1px;
+}
+
+.mwm-stacked .mwm-details {
+    flex-grow: 3;
+}
+
+.mwm-group {
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 6px 10px 4px 10px;
+}
+
+.mwm-row {
+    flex-direction: row;
+    align-items: center;
+    min-height: 24px;
+    margin: 0;
+    padding: 0 8px;
+    border-width: 0;
+    border-left-width: 3px;
+    border-left-color: rgba(0, 0, 0, 0);
+    border-radius: 0;
+    background-color: rgba(0, 0, 0, 0);
+    background-image: none;
+    color: inherit;
+}
+
+.mwm-row:hover {
+    background-color: rgba(128, 128, 128, 0.16);
+}
+
+.mwm-row.mwm-selected {
+    background-color: rgba(55, 127, 183, 0.24);
+    border-left-color: #387fad;
+}
+
+.mwm-row:focus {
+    border-bottom-width: 1px;
+    border-bottom-color: #387fad;
+}
+
+.mwm-row-name {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    -unity-text-align: middle-left;
+}
+
+.mwm-row-version {
+    flex-shrink: 0;
+    margin-left: 6px;
+    opacity: 0.74;
+}
+
+.mwm-row-version.mwm-installed {
+    opacity: 1;
+    color: #245b78;
+}
+
+.mwm-title {
+    font-size: 19px;
+    -unity-font-style: bold;
+    white-space: normal;
+}
+
+.mwm-id, .mwm-note, .mwm-empty, .mwm-copy, .mwm-version, .mwm-status {
+    white-space: normal;
+}
+
+.mwm-id, .mwm-note {
+    opacity: 0.84;
+}
+
+.mwm-empty {
+    margin: 8px;
+}
+
+.mwm-version {
+    margin-top: 6px;
+    -unity-font-style: bold;
+    color: #245b78;
+}
+
+.mwm-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.mwm-section-title {
+    -unity-font-style: bold;
+    margin-top: 12px;
+    margin-bottom: 4px;
+}
+
+.mwm-review {
+    margin-top: 12px;
+    padding: 0 8px 8px 8px;
+    border-left-width: 2px;
+    border-left-color: #387fad;
+    background-color: rgba(128, 128, 128, 0.11);
+}
+
+.mwm-apply {
+    align-self: flex-start;
+    margin-top: 8px;
+}
+
+.mwm-status {
+    flex-shrink: 0;
+    min-height: 22px;
+    margin: 0;
+    padding: 3px 8px;
+    border-top-width: 1px;
+}
+
+.mwm-catalog, .mwm-status {
+    border-color: rgba(128, 128, 128, 0.5);
+}
+
+.mwm-status-error {
+    color: #a42b22;
+}
+
+.mwm-dark .mwm-status-error {
+    color: #ff9b91;
+}
+
+.mwm-dark .mwm-version, .mwm-dark .mwm-installed {
+    color: #94cae8;
+}

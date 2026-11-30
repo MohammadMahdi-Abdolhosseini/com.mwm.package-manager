@@ -16,7 +16,11 @@ namespace Mwm.PackageManager.Editor
         private Entry selected;
         private PackageChangePlanner planner;
         private PackagePlan preview;
+        private string actionError;
+        private Entry applying;
+        private readonly Dictionary<Button, Entry> rows = new();
         private ToolbarSearchField search;
+        private ToolbarButton refresh;
         private ScrollView packages;
         private ScrollView details;
         private Label status;
@@ -28,30 +32,48 @@ namespace Mwm.PackageManager.Editor
         {
             var root = rootVisualElement;
             root.Clear();
-            root.style.paddingLeft = root.style.paddingRight = 12;
-            root.style.paddingTop = root.style.paddingBottom = 10;
-            var header = new Toolbar();
-            header.Add(new ToolbarButton(PackageOperation.Refresh) { text = "Refresh" });
-            header.Add(new ToolbarButton(() => Application.OpenURL(PackageOperation.ReleaseUrl))
-                { text = "Manager releases" });
-            header.Add(new ToolbarButton(OpenManagerUpdate) { text = "Update manager" });
-            root.Add(header);
-            status = new Label { style = { whiteSpace = WhiteSpace.Normal, marginTop = 6, marginBottom = 6 } };
-            root.Add(status);
+            root.AddToClassList("mwm-window");
+            root.EnableInClassList("mwm-dark", EditorGUIUtility.isProSkin);
+            var stylesheet = AssetDatabase.LoadAssetAtPath<StyleSheet>(
+                "Packages/com.mwm.package-manager/Editor/MwmPackageManager.uss");
+            if (stylesheet != null && !root.styleSheets.Contains(stylesheet))
+                root.styleSheets.Add(stylesheet);
 
-            var columns = new VisualElement { style = { flexGrow = 1 } };
-            root.Add(columns);
-            var sidebar = new VisualElement { style = { flexGrow = 1, flexBasis = 0, minHeight = 100 } };
-            columns.Add(sidebar);
-            search = new ToolbarSearchField { tooltip = "Search package names" };
+            var header = new Toolbar();
+            header.AddToClassList("mwm-toolbar");
+            search = new ToolbarSearchField { tooltip = "Search by package name or ID" };
+            search.AddToClassList("mwm-search");
             search.RegisterValueChangedCallback(_ => RenderList());
-            sidebar.Add(search);
-            packages = new ScrollView { style = { flexGrow = 1 } };
-            sidebar.Add(packages);
-            details = new ScrollView { style = { flexGrow = 2, flexBasis = 0, paddingLeft = 10, minHeight = 130 } };
+            header.Add(search);
+            refresh = new ToolbarButton(() =>
+            {
+                actionError = null;
+                PackageOperation.Refresh();
+            }) { text = "Refresh" };
+            header.Add(refresh);
+            var manager = new ToolbarMenu { text = "Manager" };
+            manager.menu.AppendAction("Manager releases", _ => Application.OpenURL(PackageOperation.ReleaseUrl));
+            manager.menu.AppendAction("Update manager", _ => OpenManagerUpdate(), _ =>
+                PackageOperation.Ready && !PackageOperation.Busy
+                    ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
+            header.Add(manager);
+            root.Add(header);
+
+            var columns = new VisualElement();
+            columns.AddToClassList("mwm-panes");
+            root.Add(columns);
+            packages = new ScrollView();
+            packages.AddToClassList("mwm-catalog");
+            columns.Add(packages);
+            details = new ScrollView();
+            details.AddToClassList("mwm-details");
             columns.Add(details);
             columns.RegisterCallback<GeometryChangedEvent>(evt =>
-                columns.style.flexDirection = evt.newRect.width < 540 ? FlexDirection.Column : FlexDirection.Row);
+                columns.EnableInClassList("mwm-stacked", evt.newRect.width < 540));
+            status = new Label { tooltip = "Package operation status" };
+            status.AddToClassList("mwm-status");
+            root.Add(status);
+            refresh.SetEnabled(!PackageOperation.Busy);
 
             try
             {
@@ -76,8 +98,19 @@ namespace Mwm.PackageManager.Editor
         {
             if (entries == null || packages == null)
                 return;
+            bool busy = PackageOperation.Busy;
+            string message = PackageOperation.Message;
+            if (applying != null && !busy)
+            {
+                if (applying == selected && PackageOperation.HasError)
+                    actionError = message;
+                applying = null;
+            }
             preview = null;
-            status.text = PackageOperation.Busy ? "Working with Unity Package Manager…" : PackageOperation.Message ?? "";
+            refresh.SetEnabled(!busy);
+            status.text = busy ? "Working with Unity Package Manager…" :
+                PackageOperation.HasError && actionError == message ? "" : message ?? "";
+            status.EnableInClassList("mwm-status-error", !busy && PackageOperation.HasError);
             RenderList();
             RenderDetails();
         }
@@ -86,74 +119,136 @@ namespace Mwm.PackageManager.Editor
         {
             if (entries == null)
                 return;
+            var focused = packages.panel?.focusController.focusedElement as Button;
+            string focusedId = focused != null && rows.TryGetValue(focused, out var focusedEntry)
+                ? focusedEntry.id : null;
             packages.Clear();
+            rows.Clear();
             string query = search.value ?? "";
             var matches = entries.Where(entry => entry.title.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
                 entry.id.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
                 .OrderBy(entry => entry.title).ToArray();
             if (matches.Length == 0)
             {
-                packages.Add(new Label("No matching packages. Try another search."));
+                packages.Add(StyledLabel("No matching packages. Try another search.", "mwm-empty"));
                 return;
             }
             foreach (var group in matches.GroupBy(entry => entry.bundle).OrderByDescending(group => group.Key))
             {
-                packages.Add(Heading(group.Key ? "Bundles" : "Packages", 13));
+                packages.Add(StyledLabel(group.Key ? "Bundles" : "Packages", "mwm-group"));
                 foreach (var entry in group)
                 {
-                    var item = new Button(() =>
+                    var installed = GetInstalled(entry);
+                    string version = installed?.Version ?? entry.version;
+                    bool hasUpdate = HasUpdate(entry, installed);
+                    string state = installed == null ? "Available" : hasUpdate ? "Update available" : "Installed";
+                    var item = new Button(() => Select(entry))
                     {
-                        selected = entry;
-                        preview = null;
-                        RenderDetails();
-                    }) { text = entry.title, tooltip = entry.id, style = { unityTextAlign = TextAnchor.MiddleLeft } };
+                        tooltip = $"{entry.title} ({entry.id})\n{state} · {version}"
+                    };
+                    item.AddToClassList("mwm-row");
+                    var name = StyledLabel(entry.title, "mwm-row-name");
+                    name.pickingMode = PickingMode.Ignore;
+                    item.Add(name);
+                    var metadata = StyledLabel(hasUpdate ? $"{version} → {entry.version}" : version, "mwm-row-version");
+                    metadata.pickingMode = PickingMode.Ignore;
+                    metadata.EnableInClassList("mwm-installed", installed != null);
+                    item.Add(metadata);
+                    rows.Add(item, entry);
                     packages.Add(item);
                 }
             }
+            HighlightSelection();
+            if (focusedId != null)
+                rows.FirstOrDefault(row => row.Value.id == focusedId).Key?.Focus();
         }
+
+        private void Select(Entry entry)
+        {
+            if (selected == entry)
+                return;
+            selected = entry;
+            preview = null;
+            actionError = null;
+            HighlightSelection();
+            details.scrollOffset = Vector2.zero;
+            RenderDetails();
+        }
+
+        private void HighlightSelection()
+        {
+            foreach (var row in rows)
+                row.Key.EnableInClassList("mwm-selected", row.Value == selected);
+        }
+
+        private static InstalledPackage GetInstalled(Entry entry) =>
+            PackageOperation.Installed != null && PackageOperation.Installed.TryGetValue(entry.id, out var installed)
+                ? installed : null;
+
+        private static bool HasUpdate(Entry entry, InstalledPackage installed) =>
+            installed != null && !PackageChangePlanner.Satisfies(installed.Version, entry.version);
 
         private void RenderDetails()
         {
             details.Clear();
             if (selected == null)
             {
-                details.Add(new Label("Select a package or bundle."));
+                details.Add(StyledLabel("Select a package or bundle.", "mwm-empty"));
                 return;
             }
-            details.Add(Heading(selected.title, 18));
-            details.Add(new Label(selected.id));
-            InstalledPackage installed = null;
-            if (PackageOperation.Installed != null)
-                PackageOperation.Installed.TryGetValue(selected.id, out installed);
-            string label = installed == null ? "Available" : "Installed " + installed.Version;
-            if (installed != null && !PackageChangePlanner.Satisfies(installed.Version, selected.version))
-                label += " · Update available";
-            var badge = Heading(label + "   •   Catalog " + selected.version, 12);
-            badge.style.color = EditorGUIUtility.isProSkin ? new Color(.50f, .83f, .95f) : new Color(.04f, .35f, .52f);
-            details.Add(badge);
-            foreach (var dependency in selected.requires)
-                details.Add(new Label(dependency.id + " >= " + dependency.version));
-            if (selected.dotween)
-                details.Add(new HelpBox("Requires DOTween with UI and Sprite modules and generated assembly definitions.", HelpBoxMessageType.Info));
-            if (!PackageOperation.Ready || PackageOperation.Busy)
-                return;
+            details.Add(StyledLabel(selected.title, "mwm-title"));
+            details.Add(StyledLabel(selected.id, "mwm-id"));
+            var installed = GetInstalled(selected);
+            string state = installed == null ? "Available" : $"Installed {installed.Version}";
+            if (HasUpdate(selected, installed))
+                state += " · Update available";
+            details.Add(StyledLabel($"{state}   ·   Catalog {selected.version}", "mwm-version"));
 
-            bool tracked = PackageOperation.Selection.roots.Contains(selected.id);
-            var actions = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginTop = 8 } };
-            details.Add(actions);
-            actions.Add(new Button(() => Plan(false)) { text = tracked ? "Update" : "Install" });
-            if (tracked)
-                actions.Add(new Button(() => Plan(true)) { text = "Remove" });
+            if (PackageOperation.Ready && !PackageOperation.Busy)
+            {
+                bool tracked = PackageOperation.Selection.roots.Contains(selected.id);
+                var actions = new VisualElement();
+                actions.AddToClassList("mwm-actions");
+                details.Add(actions);
+                actions.Add(new Button(() => Plan(false)) { text = tracked ? "Update" : "Install" });
+                if (tracked)
+                    actions.Add(new Button(() => Plan(true)) { text = "Remove" });
+                else if (installed != null)
+                    details.Add(StyledLabel("Install adds this package to your MWM selection.", "mwm-note"));
+            }
+
+            if (selected.requires.Length > 0 || selected.dotween)
+            {
+                details.Add(StyledLabel("Dependencies", "mwm-section-title"));
+                foreach (var dependency in selected.requires)
+                    details.Add(StyledLabel($"{dependency.id} ≥ {dependency.version}", "mwm-copy"));
+                if (selected.dotween)
+                    details.Add(new HelpBox("Requires DOTween with UI and Sprite modules and generated assembly definitions.",
+                        HelpBoxMessageType.Info));
+            }
+            if (!string.IsNullOrEmpty(actionError))
+                details.Add(new HelpBox(actionError, HelpBoxMessageType.Error));
             if (preview == null)
                 return;
-            details.Add(Heading("Proposed changes", 14));
+
+            var review = new VisualElement();
+            review.AddToClassList("mwm-review");
+            details.Add(review);
+            review.Add(StyledLabel("Proposed changes", "mwm-section-title"));
             foreach (var entry in preview.Add)
-                details.Add(new Label((PackageOperation.Direct.ContainsKey(entry.Key) ? "Update " : "Add ") + entry.Key));
+                review.Add(StyledLabel((PackageOperation.Direct.ContainsKey(entry.Key) ? "Update " : "Add ") + entry.Key, "mwm-copy"));
             foreach (var id in preview.Remove)
-                details.Add(new Label("Remove " + id));
+                review.Add(StyledLabel("Remove " + id, "mwm-copy"));
             if (preview.Add.Count == 0 && preview.Remove.Count == 0)
-                details.Add(new Label("No package files will change."));
-            details.Add(new Button(() => PackageOperation.Apply(preview)) { text = "Apply" });
+                review.Add(StyledLabel("No package files will change.", "mwm-copy"));
+            var apply = new Button(() =>
+            {
+                applying = selected;
+                actionError = null;
+                PackageOperation.Apply(preview);
+            }) { text = "Apply" };
+            apply.AddToClassList("mwm-apply");
+            review.Add(apply);
         }
 
         private void Plan(bool remove)
@@ -168,13 +263,14 @@ namespace Mwm.PackageManager.Editor
                 else
                     roots.Add(selected.id);
                 preview = planner.Build(PackageOperation.Selection, roots, PackageOperation.Direct, PackageOperation.Installed);
-                status.text = "";
+                actionError = null;
                 RenderDetails();
+                details.Q<Button>(className: "mwm-apply")?.Focus();
             }
             catch (Exception exception)
             {
                 preview = null;
-                status.text = exception.Message;
+                actionError = exception.Message;
                 RenderDetails();
             }
         }
@@ -188,10 +284,11 @@ namespace Mwm.PackageManager.Editor
                 ManagerUpdateWindow.ShowDialog();
         }
 
-        private static Label Heading(string text, int size) => new Label(text)
+        private static Label StyledLabel(string text, string className)
         {
-            style = { fontSize = size, unityFontStyleAndWeight = FontStyle.Bold, marginTop = 8, marginBottom = 5,
-                whiteSpace = WhiteSpace.Normal }
-        };
+            var label = new Label(text);
+            label.AddToClassList(className);
+            return label;
+        }
     }
 }
