@@ -55,22 +55,19 @@ namespace Mwm.PackageManager.Editor
             {
                 actionError = null;
                 PackageOperation.Refresh();
-            }) { text = "Refresh" };
+                CheckForManagerUpdate();
+            }) { tooltip = "Refresh packages and check for a manager update" };
+            refresh.Add(EditorIcon("Refresh", "↻"));
             header.Add(refresh);
             managerUpdate = new ToolbarButton(() =>
             {
                 if (availableVersion != null)
                     PackageOperation.UpdateManager(availableVersion);
-                else
-                    CheckForManagerUpdate();
             });
             managerUpdate.style.display = DisplayStyle.None;
             header.Add(managerUpdate);
             var manager = new ToolbarMenu { text = "Manager" };
             manager.menu.AppendAction("Manager releases", _ => Application.OpenURL(PackageOperation.ReleaseUrl));
-            manager.menu.AppendAction("Check for update", _ => CheckForManagerUpdate(), _ =>
-                managerVersion != null && releaseCheck == null
-                    ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
             header.Add(manager);
             root.Add(header);
 
@@ -134,11 +131,8 @@ namespace Mwm.PackageManager.Editor
                 applying = null;
             }
             preview = null;
-            refresh.SetEnabled(!busy);
             RenderManagerUpdate();
-            status.text = busy ? "Working with Unity Package Manager…" :
-                PackageOperation.HasError && actionError == message ? "" : message ?? "";
-            status.EnableInClassList("mwm-status-error", !busy && PackageOperation.HasError);
+            RenderStatus();
             RenderList();
             RenderDetails();
         }
@@ -181,11 +175,17 @@ namespace Mwm.PackageManager.Editor
                     };
                     item.AddToClassList("mwm-row");
                     var metadata = StyledLabel(entry.bundle ? (IsSelectedRoot(entry) ? "Selected" : "") :
-                        hasUpdate ? $"{version} ↑" : version, "mwm-row-version");
+                        version, "mwm-row-version");
                     metadata.pickingMode = PickingMode.Ignore;
                     metadata.EnableInClassList("mwm-installed", installed != null);
                     row.Add(item);
                     row.Add(metadata);
+                    if (hasUpdate || installed != null || (entry.bundle && IsSelectedRoot(entry)))
+                    {
+                        var icon = EditorIcon(hasUpdate ? "Download-Available" : "TestPassed", hasUpdate ? "↑" : "✓");
+                        icon.AddToClassList("mwm-row-icon");
+                        row.Add(icon);
+                    }
                     rows.Add(item, entry);
                     packages.Add(row);
                 }
@@ -226,6 +226,11 @@ namespace Mwm.PackageManager.Editor
         private static string BundleState(Entry entry) =>
             IsSelectedRoot(entry) ? "Selected catalog bundle" : "Catalog bundle";
 
+        private static bool IsManaged(Entry entry, InstalledPackage installed) =>
+            installed?.Embedded != true &&
+            PackageOperation.Selection?.owned.TryGetValue(entry.id, out var source) == true &&
+            PackageOperation.Direct?.TryGetValue(entry.id, out var direct) == true && source == direct;
+
         private void RenderDetails()
         {
             details.Clear();
@@ -241,11 +246,8 @@ namespace Mwm.PackageManager.Editor
                 details.Add(StyledLabel(BundleState(selected), "mwm-version"));
                 if (installed != null)
                 {
-                    bool owned = PackageOperation.Selection?.owned.TryGetValue(selected.id, out var source) == true &&
-                        PackageOperation.Direct?.TryGetValue(selected.id, out var direct) == true &&
-                        source == direct && !installed.Embedded;
-                    details.Add(StyledLabel(owned
-                        ? "Choose Update to review removal of the legacy bundle package."
+                    details.Add(StyledLabel(IsManaged(selected, installed)
+                        ? "Migrate this bundle to review removal of its legacy package."
                         : "Apply this bundle before removing its legacy package in Unity Package Manager.", "mwm-note"));
                 }
             }
@@ -263,12 +265,33 @@ namespace Mwm.PackageManager.Editor
                 bool tracked = IsSelectedRoot(selected);
                 var actions = new VisualElement();
                 actions.AddToClassList("mwm-actions");
-                details.Add(actions);
-                actions.Add(new Button(() => Plan(false)) { text = tracked ? "Update" : "Install" });
+                string primary = null;
+                if (selected.bundle)
+                {
+                    if (!tracked)
+                        primary = "Install bundle";
+                    else if (installed != null && IsManaged(selected, installed))
+                        primary = "Migrate bundle";
+                    else
+                    {
+                        var members = planner.GetBundleMembers(selected);
+                        if (members.Any(member => GetInstalled(member) == null))
+                            primary = "Install missing packages";
+                        else if (members.Any(member => CanUpdate(member, GetInstalled(member))))
+                            primary = "Update bundle";
+                    }
+                }
+                else if (installed == null)
+                    primary = "Install";
+                else if (CanUpdate(selected, installed))
+                    primary = $"Update to {selected.version}";
+
+                if (primary != null)
+                    actions.Add(new Button(() => Plan(false, !selected.bundle && installed != null)) { text = primary });
                 if (tracked)
                     actions.Add(new Button(() => Plan(true)) { text = "Remove" });
-                else if (installed != null && !selected.bundle)
-                    details.Add(StyledLabel("Install adds this package to your MWM selection.", "mwm-note"));
+                if (actions.childCount > 0)
+                    details.Add(actions);
             }
 
             if (selected.requires.Length > 0 || selected.dotween)
@@ -305,7 +328,10 @@ namespace Mwm.PackageManager.Editor
             review.Add(apply);
         }
 
-        private void Plan(bool remove)
+        private static bool CanUpdate(Entry entry, InstalledPackage installed) =>
+            HasUpdate(entry, installed) && IsManaged(entry, installed);
+
+        private void Plan(bool remove, bool keepSelection = false)
         {
             try
             {
@@ -314,7 +340,7 @@ namespace Mwm.PackageManager.Editor
                 var roots = new HashSet<string>(PackageOperation.Selection.roots);
                 if (remove)
                     roots.Remove(selected.id);
-                else
+                else if (!keepSelection)
                     roots.Add(selected.id);
                 preview = planner.Build(PackageOperation.Selection, roots, PackageOperation.Direct, PackageOperation.Installed);
                 actionError = null;
@@ -344,6 +370,7 @@ namespace Mwm.PackageManager.Editor
             releaseCheck = request.SendWebRequest();
             releaseCheck.completed += CompleteReleaseCheck;
             RenderManagerUpdate();
+            RenderStatus();
         }
 
         private void CompleteReleaseCheck(AsyncOperation operation)
@@ -362,27 +389,48 @@ namespace Mwm.PackageManager.Editor
                     version.Revision >= 0 || tag != $"v{version}")
                     throw new InvalidOperationException("The latest release has an unsupported version tag.");
                 availableVersion = version > managerVersion ? version : null;
-                if (availableVersion == null && !PackageOperation.Busy &&
-                    !PackageOperation.HasError && entries != null)
-                    status.text = $"MWM Package Manager {managerVersion} is up to date.";
             }
             catch (Exception exception) when (exception is InvalidOperationException || exception is JsonException)
             {
                 releaseError = exception.Message;
+                availableVersion = null;
             }
             RenderManagerUpdate();
+            RenderStatus();
         }
 
         private void RenderManagerUpdate()
         {
             bool checking = releaseCheck != null;
-            managerUpdate.style.display = checking || releaseError != null || availableVersion != null
-                ? DisplayStyle.Flex : DisplayStyle.None;
-            managerUpdate.text = checking ? "Checking for update…" :
-                availableVersion != null ? $"Update to {availableVersion}" : "Retry update check";
-            managerUpdate.tooltip = releaseError ?? $"Installed manager version: {managerVersion}";
-            managerUpdate.SetEnabled(!checking && (availableVersion == null ||
-                (PackageOperation.Ready && !PackageOperation.Busy)));
+            refresh.SetEnabled(!checking && !PackageOperation.Busy);
+            managerUpdate.style.display = availableVersion != null && !checking ? DisplayStyle.Flex : DisplayStyle.None;
+            managerUpdate.text = $"Update to {availableVersion}";
+            managerUpdate.tooltip = $"Update MWM Package Manager from {managerVersion} to {availableVersion}";
+            managerUpdate.SetEnabled(PackageOperation.Ready && !PackageOperation.Busy);
+        }
+
+        private void RenderStatus()
+        {
+            string message = PackageOperation.Message;
+            status.text = PackageOperation.Busy ? "Working with Unity Package Manager…" :
+                PackageOperation.HasError ? (actionError == message ? "" : message) :
+                releaseCheck != null ? "Checking for manager updates…" :
+                releaseError != null ? "Manager update check failed. Refresh to retry." :
+                message ?? "";
+            status.tooltip = releaseError ?? "Package operation status";
+            status.EnableInClassList("mwm-status-error", !PackageOperation.Busy &&
+                (PackageOperation.HasError || releaseError != null));
+        }
+
+        private static VisualElement EditorIcon(string name, string fallback)
+        {
+            var texture = EditorGUIUtility.FindTexture(name);
+            VisualElement icon = texture != null
+                ? new Image { image = texture, scaleMode = ScaleMode.ScaleToFit }
+                : new Label(fallback);
+            icon.AddToClassList("mwm-icon");
+            icon.pickingMode = PickingMode.Ignore;
+            return icon;
         }
 
         private static Label StyledLabel(string text, string className)

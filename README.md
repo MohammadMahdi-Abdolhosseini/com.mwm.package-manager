@@ -5,18 +5,18 @@ An Editor tool for Unity 6 projects. Git must be available to Unity to resolve t
 Install the manager through Unity Package Manager using **Install package from git URL**.
 
 ```text
-https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.package-manager.git#v0.1.2
+https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.package-manager.git#v0.1.3
 ```
 
 Open **Tools > MWM > Package Manager**. Select a bundle or individual package, choose **Install**, **Update**, or **Remove**, then review and apply the proposed changes. Payments & Storefront includes the pinned Poolakey Git package. The catalog ships with the manager. New catalog versions arrive through manager releases.
 
-The window checks GitHub for the latest stable manager release when it opens. Click **Update to <version>** when it appears. Use **Manager > Check for update** to check again.
+The window checks GitHub for the latest stable manager release when it opens. Click the refresh icon to reload the package list and check again. **Update to <version>** appears when a newer stable release is available.
 
 ## Migrate a legacy bundle
 
-Catalog bundles install their member packages directly. For a bundle previously selected in MWM Packages, select it again and choose **Update**. Review the plan and click **Apply** to remove the manager-owned wrapper and keep the member packages. Existing bundle selections keep the same IDs.
+Catalog bundles install their member packages directly. For a bundle previously selected in MWM Packages, select it again and choose **Migrate bundle**. Review the plan and click **Apply** to remove the manager-owned wrapper and keep the member packages. Existing bundle selections keep the same IDs.
 
-For a wrapper installed outside MWM Packages, select the equivalent catalog bundle, choose **Install**, and apply the plan first. Then remove the legacy wrapper from Unity Package Manager.
+For a wrapper installed outside MWM Packages, select the equivalent catalog bundle, choose **Install bundle**, and apply the plan first. Then remove the legacy wrapper from Unity Package Manager.
 
 ## Existing projects
 

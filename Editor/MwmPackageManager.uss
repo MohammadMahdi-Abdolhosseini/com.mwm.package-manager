@@ -9,6 +9,13 @@
     padding-right: 6px;
 }
 
+.mwm-icon {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    -unity-text-align: middle-center;
+}
+
 .mwm-search {
     flex-grow: 1;
     flex-shrink: 1;
@@ -61,6 +68,7 @@
     -unity-font-style: bold;
     margin: 0;
     padding: 6px 10px 4px 10px;
+    background-color: rgba(128, 128, 128, 0.10);
 }
 
 .mwm-row-frame {
@@ -70,7 +78,7 @@
 .mwm-row {
     min-height: 24px;
     margin: 0;
-    padding: 0 68px 0 8px;
+    padding: 0 80px 0 8px;
     border-width: 0;
     border-left-width: 3px;
     border-left-color: rgba(0, 0, 0, 0);
@@ -102,10 +110,16 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    right: 8px;
+    right: 26px;
     margin: 0;
     -unity-text-align: middle-right;
     color: #4f4f4f;
+}
+
+.mwm-row-icon {
+    position: absolute;
+    top: 4px;
+    right: 6px;
 }
 
 .mwm-row-version.mwm-installed {

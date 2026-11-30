@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.3]
+
+- Add a refresh icon and catalog status icons for installed packages, selected bundles, and available updates.
+- Check for manager updates on Refresh and show an update action only for a newer stable release.
+- Show package actions based on installed state and keep legacy bundle migration separate from version updates.
+
 ## [0.1.2]
 
 - Show the latest stable manager update as a versioned toolbar action.

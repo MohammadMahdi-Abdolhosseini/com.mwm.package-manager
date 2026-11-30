@@ -139,6 +139,9 @@ namespace Mwm.PackageManager.Editor
             return plan;
         }
 
+        internal IEnumerable<Entry> GetBundleMembers(Entry bundle) =>
+            Resolve(new[] { bundle.id }).Values.Where(entry => !entry.bundle);
+
         internal static bool Satisfies(string actual, string minimum)
         {
             return Version.TryParse(actual, out var version) &&
