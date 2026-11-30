@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.6] - 2026-11-30
+
+- Check published releases for catalog packages on open and refresh, independently of manager updates.
+- Include Android Store Builds and Purchases 0.1.5 in the bundled catalog.
+
 ## [0.1.5] - 2026-11-30
 
 - Center the refresh icon and add visual feedback for package change previews and operation status.

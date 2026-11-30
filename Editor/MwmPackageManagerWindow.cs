@@ -25,7 +25,7 @@ namespace Mwm.PackageManager.Editor
         private ToolbarButton managerUpdate;
         private Version managerVersion;
         private Version availableVersion;
-        private UnityWebRequestAsyncOperation releaseCheck;
+        private readonly Dictionary<UnityWebRequestAsyncOperation, Entry> releaseChecks = new();
         private string releaseError;
         private ScrollView packages;
         private ScrollView details;
@@ -56,8 +56,8 @@ namespace Mwm.PackageManager.Editor
             {
                 actionError = null;
                 PackageOperation.Refresh();
-                CheckForManagerUpdate();
-            }) { tooltip = "Refresh packages and check for a manager update" };
+                CheckForUpdates();
+            }) { tooltip = "Refresh packages and check for releases" };
             refresh.AddToClassList("mwm-refresh");
             refresh.Add(EditorIcon("Refresh", "↻"));
             header.Add(refresh);
@@ -110,8 +110,7 @@ namespace Mwm.PackageManager.Editor
                 return;
             }
             RefreshView();
-            if (managerVersion != null)
-                CheckForManagerUpdate();
+            CheckForUpdates();
         }
 
         private void OnEnable()
@@ -123,12 +122,13 @@ namespace Mwm.PackageManager.Editor
         {
             PackageOperation.Changed -= RefreshView;
             DotweenSetup.Changed -= RefreshView;
-            if (releaseCheck == null)
-                return;
-            releaseCheck.completed -= CompleteReleaseCheck;
-            releaseCheck.webRequest.Abort();
-            releaseCheck.webRequest.Dispose();
-            releaseCheck = null;
+            foreach (var operation in releaseChecks.Keys)
+            {
+                operation.completed -= CompleteReleaseCheck;
+                operation.webRequest.Abort();
+                operation.webRequest.Dispose();
+            }
+            releaseChecks.Clear();
         }
 
         private void RefreshView()
@@ -273,7 +273,7 @@ namespace Mwm.PackageManager.Editor
                 details.Add(StyledLabel($"{state}   ·   Catalog {selected.version}", "mwm-version"));
             }
 
-            if (PackageOperation.Ready && !PackageOperation.Busy && !DotweenSetup.Busy)
+            if (PackageOperation.Ready && !PackageOperation.Busy && !DotweenSetup.Busy && releaseChecks.Count == 0)
             {
                 bool tracked = IsSelectedRoot(selected);
                 var actions = new VisualElement();
@@ -390,27 +390,47 @@ namespace Mwm.PackageManager.Editor
             }
         }
 
-        private void CheckForManagerUpdate()
+        private void CheckForUpdates()
         {
-            if (releaseCheck != null || managerVersion == null)
+            if (releaseChecks.Count != 0 || entries == null)
                 return;
+
             releaseError = null;
-            var request = UnityWebRequest.Get(
-                "https://api.github.com/repos/MohammadMahdi-Abdolhosseini/com.mwm.package-manager/releases/latest");
+            if (managerVersion != null)
+                RequestRelease("MohammadMahdi-Abdolhosseini/com.mwm.package-manager", null);
+            foreach (var entry in entries)
+            {
+                if (entry.bundle || !Uri.TryCreate(entry.url, UriKind.Absolute, out var source) ||
+                    source.Host != "github.com" || !source.AbsolutePath.EndsWith(".git", StringComparison.Ordinal) ||
+                    source.Fragment != $"#v{entry.version}")
+                    continue;
+
+                string repository = source.AbsolutePath.TrimStart('/');
+                RequestRelease(repository.Substring(0, repository.Length - ".git".Length), entry);
+            }
+            RefreshView();
+        }
+
+        private void RequestRelease(string repository, Entry entry)
+        {
+            var request = UnityWebRequest.Get($"https://api.github.com/repos/{repository}/releases/latest");
             request.timeout = 10;
             request.SetRequestHeader("Accept", "application/vnd.github+json");
-            releaseCheck = request.SendWebRequest();
-            releaseCheck.completed += CompleteReleaseCheck;
-            RenderManagerUpdate();
-            RenderStatus();
+            var operation = request.SendWebRequest();
+            releaseChecks.Add(operation, entry);
+            operation.completed += CompleteReleaseCheck;
         }
 
         private void CompleteReleaseCheck(AsyncOperation operation)
         {
-            using var request = releaseCheck.webRequest;
-            releaseCheck = null;
+            var check = (UnityWebRequestAsyncOperation)operation;
+            Entry entry = releaseChecks[check];
+            releaseChecks.Remove(check);
+            using var request = check.webRequest;
             try
             {
+                if (request.responseCode == 404 && entry != null)
+                    return;
                 if (request.result != UnityWebRequest.Result.Success)
                     throw new InvalidOperationException(request.error);
 
@@ -420,20 +440,29 @@ namespace Mwm.PackageManager.Editor
                     !Version.TryParse(tag.Substring(1), out var version) || version.Build < 0 ||
                     version.Revision >= 0 || tag != $"v{version}")
                     throw new InvalidOperationException("The latest release has an unsupported version tag.");
-                availableVersion = version > managerVersion ? version : null;
+
+                if (entry == null)
+                    availableVersion = version > managerVersion ? version : null;
+                else if (version > Version.Parse(entry.version))
+                {
+                    entry.url = new UriBuilder(entry.url) { Fragment = tag }.Uri.AbsoluteUri;
+                    entry.version = version.ToString();
+                }
             }
             catch (Exception exception) when (exception is InvalidOperationException || exception is JsonException)
             {
-                releaseError = exception.Message;
-                availableVersion = null;
+                releaseError ??= $"{entry?.title ?? "MWM Package Manager"}: {exception.Message}";
             }
-            RenderManagerUpdate();
-            RenderStatus();
+            finally
+            {
+                if (releaseChecks.Count == 0)
+                    RefreshView();
+            }
         }
 
         private void RenderManagerUpdate()
         {
-            bool checking = releaseCheck != null;
+            bool checking = releaseChecks.Count != 0;
             refresh.SetEnabled(!checking && !PackageOperation.Busy && !DotweenSetup.Busy);
             managerUpdate.style.display = availableVersion != null && !checking ? DisplayStyle.Flex : DisplayStyle.None;
             managerUpdate.text = $"Update to {availableVersion}";
@@ -448,11 +477,11 @@ namespace Mwm.PackageManager.Editor
                 PackageOperation.HasError ? (actionError == message ? "" : message) :
                 DotweenSetup.Busy ? "Setting up DOTween…" :
                 DotweenSetup.Error != null ? DotweenSetup.Error :
-                releaseCheck != null ? "Checking for manager updates…" :
-                releaseError != null ? "Manager update check failed. Refresh to retry." :
+                releaseChecks.Count != 0 ? "Checking for package updates…" :
+                releaseError != null ? "Some release checks failed. Refresh to retry." :
                 message ?? "";
             status.tooltip = releaseError ?? "Package operation status";
-            bool working = PackageOperation.Busy || DotweenSetup.Busy || releaseCheck != null;
+            bool working = PackageOperation.Busy || DotweenSetup.Busy || releaseChecks.Count != 0;
             bool error = !working && (PackageOperation.HasError || DotweenSetup.Error != null || releaseError != null);
             status.EnableInClassList("mwm-status-error", error);
             statusIcon.Clear();
