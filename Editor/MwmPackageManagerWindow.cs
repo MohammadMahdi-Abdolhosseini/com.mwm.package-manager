@@ -106,10 +106,15 @@ namespace Mwm.PackageManager.Editor
                 CheckForManagerUpdate();
         }
 
-        private void OnEnable() => PackageOperation.Changed += RefreshView;
+        private void OnEnable()
+        {
+            PackageOperation.Changed += RefreshView;
+            DotweenSetup.Changed += RefreshView;
+        }
         private void OnDisable()
         {
             PackageOperation.Changed -= RefreshView;
+            DotweenSetup.Changed -= RefreshView;
             if (releaseCheck == null)
                 return;
             releaseCheck.completed -= CompleteReleaseCheck;
@@ -260,7 +265,7 @@ namespace Mwm.PackageManager.Editor
                 details.Add(StyledLabel($"{state}   ·   Catalog {selected.version}", "mwm-version"));
             }
 
-            if (PackageOperation.Ready && !PackageOperation.Busy)
+            if (PackageOperation.Ready && !PackageOperation.Busy && !DotweenSetup.Busy)
             {
                 bool tracked = IsSelectedRoot(selected);
                 var actions = new VisualElement();
@@ -300,7 +305,9 @@ namespace Mwm.PackageManager.Editor
                 foreach (var dependency in selected.requires)
                     details.Add(StyledLabel($"{dependency.id} ≥ {dependency.version}", "mwm-copy"));
                 if (selected.dotween)
-                    details.Add(new HelpBox("Requires DOTween with UI and Sprite modules and generated assembly definitions.",
+                    details.Add(new HelpBox(DotweenSetup.IsReady
+                        ? "DOTween UI and Sprite modules are ready."
+                        : "Apply sets up DOTween with the required UI and Sprite modules before installing this package.",
                         HelpBoxMessageType.Info));
             }
             if (!string.IsNullOrEmpty(actionError))
@@ -312,6 +319,9 @@ namespace Mwm.PackageManager.Editor
             review.AddToClassList("mwm-review");
             details.Add(review);
             review.Add(StyledLabel("Proposed changes", "mwm-section-title"));
+            bool setupDotween = selected.dotween && preview.Next.roots.Contains(selected.id) && !DotweenSetup.IsReady;
+            if (setupDotween)
+                review.Add(StyledLabel("Set up DOTween (download the official free release if missing)", "mwm-copy"));
             foreach (var entry in preview.Add)
                 review.Add(StyledLabel((PackageOperation.Direct.ContainsKey(entry.Key) ? "Update " : "Add ") + entry.Key, "mwm-copy"));
             foreach (var id in preview.Remove)
@@ -320,9 +330,14 @@ namespace Mwm.PackageManager.Editor
                 review.Add(StyledLabel("No package files will change.", "mwm-copy"));
             var apply = new Button(() =>
             {
-                applying = selected;
                 actionError = null;
-                PackageOperation.Apply(preview);
+                if (setupDotween)
+                    DotweenSetup.Apply(preview);
+                else
+                {
+                    applying = selected;
+                    PackageOperation.Apply(preview);
+                }
             }) { text = "Apply" };
             apply.AddToClassList("mwm-apply");
             review.Add(apply);
@@ -335,8 +350,6 @@ namespace Mwm.PackageManager.Editor
         {
             try
             {
-                if (!remove && selected.dotween && !DotweenAvailable())
-                    throw new InvalidOperationException("Install DOTween and generate its assembly definitions before adding DOTween Motion.");
                 var roots = new HashSet<string>(PackageOperation.Selection.roots);
                 if (remove)
                     roots.Remove(selected.id);
@@ -354,9 +367,6 @@ namespace Mwm.PackageManager.Editor
                 RenderDetails();
             }
         }
-
-        private static bool DotweenAvailable() =>
-            AppDomain.CurrentDomain.GetAssemblies().Any(assembly => assembly.GetName().Name == "DOTween.Modules");
 
         private void CheckForManagerUpdate()
         {
@@ -402,11 +412,11 @@ namespace Mwm.PackageManager.Editor
         private void RenderManagerUpdate()
         {
             bool checking = releaseCheck != null;
-            refresh.SetEnabled(!checking && !PackageOperation.Busy);
+            refresh.SetEnabled(!checking && !PackageOperation.Busy && !DotweenSetup.Busy);
             managerUpdate.style.display = availableVersion != null && !checking ? DisplayStyle.Flex : DisplayStyle.None;
             managerUpdate.text = $"Update to {availableVersion}";
             managerUpdate.tooltip = $"Update MWM Package Manager from {managerVersion} to {availableVersion}";
-            managerUpdate.SetEnabled(PackageOperation.Ready && !PackageOperation.Busy);
+            managerUpdate.SetEnabled(PackageOperation.Ready && !PackageOperation.Busy && !DotweenSetup.Busy);
         }
 
         private void RenderStatus()
@@ -414,12 +424,14 @@ namespace Mwm.PackageManager.Editor
             string message = PackageOperation.Message;
             status.text = PackageOperation.Busy ? "Working with Unity Package Manager…" :
                 PackageOperation.HasError ? (actionError == message ? "" : message) :
+                DotweenSetup.Busy ? "Setting up DOTween…" :
+                DotweenSetup.Error != null ? DotweenSetup.Error :
                 releaseCheck != null ? "Checking for manager updates…" :
                 releaseError != null ? "Manager update check failed. Refresh to retry." :
                 message ?? "";
             status.tooltip = releaseError ?? "Package operation status";
             status.EnableInClassList("mwm-status-error", !PackageOperation.Busy &&
-                (PackageOperation.HasError || releaseError != null));
+                (PackageOperation.HasError || DotweenSetup.Error != null || releaseError != null));
         }
 
         private static VisualElement EditorIcon(string name, string fallback)

@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Set up the official free DOTween release and wait for the required modules to compile before installing MWM DOTween Motion.
+
 ## [0.1.3]
 
 - Add a refresh icon and catalog status icons for installed packages, selected bundles, and available updates.

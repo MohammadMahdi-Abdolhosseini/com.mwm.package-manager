@@ -24,4 +24,4 @@ The manager reuses compatible independently installed packages. Resolve version 
 
 The manager removes only its matching direct dependencies when no selected or installed package still needs them. It stores selection and ownership in `ProjectSettings/MwmPackageManager.json`. Commit that file with `Packages/manifest.json` and `Packages/packages-lock.json`. If a request is interrupted, refresh to reconcile the pending operation before retrying.
 
-DOTween Motion requires the separately installed DOTween asset, UI and Sprite modules, and generated assembly definitions.
+When you apply a DOTween Motion install, MWM Packages reuses a working DOTween installation or downloads the pinned free DOTween release from Demigiant and runs its editor setup. Unity UI must already be installed. MWM waits for the UI and Sprite modules to compile before adding DOTween Motion. DOTween is imported as a project asset and stays available to the rest of the project when DOTween Motion is removed.
