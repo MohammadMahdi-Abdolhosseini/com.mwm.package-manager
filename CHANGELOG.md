@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- Show the latest stable manager update as a versioned toolbar action.
+- Render catalog names and versions with explicit light- and dark-theme text colors.
+- Install bundle members directly from catalog groups and offer removal of manager-owned legacy wrappers in the change preview.
+
 ## [0.1.1]
 
 - Redesign the MWM Packages window with grouped catalog rows, persistent selection, version indicators, and a dedicated change preview.

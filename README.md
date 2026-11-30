@@ -10,7 +10,13 @@ https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.package-manager.git#v0.1.
 
 Open **Tools > MWM > Package Manager**. Select a bundle or individual package, choose **Install**, **Update**, or **Remove**, then review and apply the proposed changes. Payments & Storefront includes the pinned Poolakey Git package. The catalog ships with the manager. New catalog versions arrive through manager releases.
 
-Use **Manager releases** to find a newer manager version. Choose **Update manager** and enter that version to replace the installed manager.
+The window checks GitHub for the latest stable manager release when it opens. Click **Update to <version>** when it appears. Use **Manager > Check for update** to check again.
+
+## Migrate a legacy bundle
+
+Catalog bundles install their member packages directly. For a bundle previously selected in MWM Packages, select it again and choose **Update**. Review the plan and click **Apply** to remove the manager-owned wrapper and keep the member packages. Existing bundle selections keep the same IDs.
+
+For a wrapper installed outside MWM Packages, select the equivalent catalog bundle, choose **Install**, and apply the plan first. Then remove the legacy wrapper from Unity Package Manager.
 
 ## Existing projects
 

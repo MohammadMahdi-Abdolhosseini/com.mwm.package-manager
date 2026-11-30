@@ -63,19 +63,25 @@
     padding: 6px 10px 4px 10px;
 }
 
+.mwm-row-frame {
+    position: relative;
+}
+
 .mwm-row {
-    flex-direction: row;
-    align-items: center;
     min-height: 24px;
     margin: 0;
-    padding: 0 8px;
+    padding: 0 68px 0 8px;
     border-width: 0;
     border-left-width: 3px;
     border-left-color: rgba(0, 0, 0, 0);
     border-radius: 0;
     background-color: rgba(0, 0, 0, 0);
     background-image: none;
-    color: inherit;
+    color: #252525;
+    -unity-text-align: middle-left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .mwm-row:hover {
@@ -92,20 +98,14 @@
     border-bottom-color: #387fad;
 }
 
-.mwm-row-name {
-    flex-grow: 1;
-    flex-shrink: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    -unity-text-align: middle-left;
-}
-
 .mwm-row-version {
-    flex-shrink: 0;
-    margin-left: 6px;
-    opacity: 0.74;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 8px;
+    margin: 0;
+    -unity-text-align: middle-right;
+    color: #4f4f4f;
 }
 
 .mwm-row-version.mwm-installed {
@@ -180,6 +180,14 @@
 
 .mwm-dark .mwm-status-error {
     color: #ff9b91;
+}
+
+.mwm-dark .mwm-row {
+    color: #dedede;
+}
+
+.mwm-dark .mwm-row-version {
+    color: #bdbdbd;
 }
 
 .mwm-dark .mwm-version, .mwm-dark .mwm-installed {

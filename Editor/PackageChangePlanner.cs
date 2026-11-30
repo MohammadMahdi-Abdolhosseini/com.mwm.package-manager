@@ -54,6 +54,8 @@ namespace Mwm.PackageManager.Editor
             catalog = entries.ToDictionary(entry => entry.id);
             foreach (var entry in catalog.Values)
             {
+                if (entry.bundle)
+                    continue;
                 if (!Uri.TryCreate(entry.url, UriKind.Absolute, out var url) ||
                     url.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(url.Fragment))
                     throw new InvalidOperationException($"Missing pinned HTTPS source for {entry.id}.");
@@ -69,8 +71,12 @@ namespace Mwm.PackageManager.Editor
             var minimums = desired.Values.SelectMany(entry => entry.requires)
                 .GroupBy(requirement => requirement.id)
                 .ToDictionary(group => group.Key, group => group.Max(requirement => Version.Parse(requirement.version)));
-            foreach (var root in rootList)
-                minimums[root] = Version.Parse(desired[root].version);
+            foreach (var root in rootList.Where(id => !desired[id].bundle))
+            {
+                var version = Version.Parse(desired[root].version);
+                if (!minimums.TryGetValue(root, out var minimum) || version > minimum)
+                    minimums[root] = version;
+            }
 
             var plan = new PackagePlan
             {
@@ -79,6 +85,8 @@ namespace Mwm.PackageManager.Editor
 
             foreach (var entry in desired.Values)
             {
+                if (entry.bundle)
+                    continue;
                 direct.TryGetValue(entry.id, out var source);
                 installed.TryGetValue(entry.id, out var package);
                 bool owned = source != null && current.owned.TryGetValue(entry.id, out var previous) &&
@@ -104,7 +112,7 @@ namespace Mwm.PackageManager.Editor
             }
 
             var removals = new HashSet<string>(current.owned.Keys.Where(id =>
-                !desired.ContainsKey(id) && direct.TryGetValue(id, out var source) &&
+                (!desired.TryGetValue(id, out var entry) || entry.bundle) && direct.TryGetValue(id, out var source) &&
                 source == current.owned[id] && installed.TryGetValue(id, out var package) && !package.Embedded));
             bool changed;
             do
@@ -122,7 +130,8 @@ namespace Mwm.PackageManager.Editor
             plan.Remove.AddRange(removals.OrderBy(id => id, StringComparer.Ordinal));
             foreach (var entry in current.owned)
             {
-                if (!desired.ContainsKey(entry.Key) && !removals.Contains(entry.Key) &&
+                if ((!desired.TryGetValue(entry.Key, out var desiredEntry) || desiredEntry.bundle) &&
+                    !removals.Contains(entry.Key) &&
                     direct.TryGetValue(entry.Key, out var source) && source == entry.Value &&
                     installed.TryGetValue(entry.Key, out var package) && !package.Embedded)
                     plan.Next.owned.Add(entry.Key, source);
@@ -151,12 +160,12 @@ namespace Mwm.PackageManager.Editor
                 return;
             if (!visiting.Add(id))
                 throw new InvalidOperationException($"Circular catalog dependency at {id}.");
-            if (!catalog.TryGetValue(id, out var package) || !Version.TryParse(package.version, out _))
+            if (!catalog.TryGetValue(id, out var package) || (!package.bundle && !Version.TryParse(package.version, out _)))
                 throw new InvalidOperationException($"Invalid catalog entry for {id}.");
             foreach (var dependency in package.requires)
             {
                 Visit(dependency.id, result, visiting);
-                if (!Satisfies(result[dependency.id].version, dependency.version))
+                if (!result[dependency.id].bundle && !Satisfies(result[dependency.id].version, dependency.version))
                     throw new InvalidOperationException($"{id} requires {dependency.id} {dependency.version}.");
             }
             visiting.Remove(id);
