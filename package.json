@@ -1,6 +1,6 @@
 {
   "name": "com.mwm.package-manager",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "displayName": "MWM Package Manager",
   "description": "Install, update, and remove MWM packages from the Unity Editor.",
   "unity": "6000.0",
