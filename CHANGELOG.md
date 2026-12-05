@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.8]
+
+- Add MWM Economy and MWM uGUI to the package catalog.
+- Pin MWM Persistence 0.1.3 for economy installs.
+
 ## [0.1.7] - 2026-12-05
 
 - Update the README and package adoption skill.
