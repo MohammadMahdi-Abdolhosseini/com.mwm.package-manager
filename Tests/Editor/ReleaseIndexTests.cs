@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using NUnit.Framework;
+using UnityEditor.PackageManager;
 
 namespace Mwm.PackageManager.Editor.Tests
 {
@@ -88,6 +89,17 @@ namespace Mwm.PackageManager.Editor.Tests
             pending(Payload, null);
             Assert.That(service.Current, Is.Not.Null);
             Assert.That(service.Error, Is.Null);
+        }
+
+        [TestCase(PackageId, "1.2.0", PackageSource.Git, "1.10.0")]
+        [TestCase(PackageId, "1.10.0", PackageSource.Git, null)]
+        [TestCase(PackageId, "1.2.0", PackageSource.Registry, null)]
+        [TestCase("com.unity.fixture", "1.2.0", PackageSource.Git, null)]
+        public void NativeNoticeOnlyReportsNewerReleasesForSelectedGitPackages(
+            string id, string installed, PackageSource source, string available)
+        {
+            var update = MwmPackageManagerExtension.AvailableUpdate(ReleaseIndex.Parse(Payload), id, installed, source, "6000.4.11f1");
+            Assert.That(update?.version, Is.EqualTo(available));
         }
 
         private string CachePath => Path.Combine(directory, "releases-v1.json");
