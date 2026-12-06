@@ -183,6 +183,12 @@
     margin-top: 8px;
 }
 
+.mwm-update {
+    -unity-font-style: bold;
+    border-left-width: 2px;
+    border-left-color: #387fad;
+}
+
 .mwm-change, .mwm-status {
     flex-direction: row;
     align-items: center;

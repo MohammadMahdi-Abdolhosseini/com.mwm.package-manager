@@ -103,19 +103,23 @@ namespace Mwm.PackageManager.Editor
         {
             if (Busy || !Ready || journal != null)
                 return;
-            if (!Direct.TryGetValue(PackageId, out var source) ||
-                !source.StartsWith("https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.package-manager.git#", StringComparison.Ordinal))
+            if (!CanReviewUpdate(PackageId, version.ToString()))
             {
                 Message = "Install the manager from its Git URL before using this update action.";
                 HasError = true;
                 Changed?.Invoke();
                 return;
             }
-            string url = "https://github.com/MohammadMahdi-Abdolhosseini/com.mwm.package-manager.git#v" + version;
+            string url = ReleaseIndex.GitUrl(PackageId, new PublishedRelease { tag = "v" + version });
             var plan = new PackagePlan { Next = Selection };
             plan.Add.Add(PackageId, url);
             Apply(plan);
         }
+
+        internal static bool CanReviewUpdate(string id, string availableVersion) =>
+            Installed?.TryGetValue(id, out var installed) == true && !installed.Embedded &&
+            PackageChangePlanner.IsNewerRelease(installed.Version, availableVersion) &&
+            Direct?.TryGetValue(id, out var source) == true && ReleaseIndex.IsCanonicalPin(id, source);
 
         private static void Poll()
         {

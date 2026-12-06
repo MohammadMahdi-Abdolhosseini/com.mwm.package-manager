@@ -21,6 +21,7 @@ namespace Mwm.PackageManager.Editor
         internal DateTimeOffset? LastCheckedUtc { get; private set; }
         internal bool IsChecking { get; private set; }
         internal string Error { get; private set; }
+        internal string CheckedText => LastCheckedUtc?.ToLocalTime().ToString("g");
         internal event Action Changed;
 
         internal ReleaseIndexService(string cachePath, Action<Action<string, string>> fetch, Func<DateTimeOffset> utcNow)

@@ -6,13 +6,15 @@ using Newtonsoft.Json;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
-using UnityEngine.Networking;
 using UnityEngine.UIElements;
 
 namespace Mwm.PackageManager.Editor
 {
     internal sealed class MwmPackageManagerWindow : EditorWindow
     {
+        private static ReleaseIndexService Releases => ReleaseIndexService.Shared;
+        private Entry[] offlineEntries;
+        private ReleaseIndex renderedIndex;
         private Entry[] entries;
         private Entry selected;
         private PackageChangePlanner planner;
@@ -23,10 +25,7 @@ namespace Mwm.PackageManager.Editor
         private ToolbarSearchField search;
         private ToolbarButton refresh;
         private ToolbarButton managerUpdate;
-        private Version managerVersion;
-        private Version availableVersion;
-        private readonly Dictionary<UnityWebRequestAsyncOperation, Entry> releaseChecks = new();
-        private string releaseError;
+        private string pendingReviewId;
         private ScrollView packages;
         private ScrollView details;
         private Label status;
@@ -34,6 +33,13 @@ namespace Mwm.PackageManager.Editor
 
         [MenuItem("Tools/MWM/Package Manager")]
         private static void Open() => GetWindow<MwmPackageManagerWindow>("MWM Packages");
+
+        internal static void OpenUpdateReview(string packageId)
+        {
+            var window = GetWindow<MwmPackageManagerWindow>("MWM Packages");
+            window.pendingReviewId = packageId;
+            window.RefreshView();
+        }
 
         private void CreateGUI()
         {
@@ -56,16 +62,12 @@ namespace Mwm.PackageManager.Editor
             {
                 actionError = null;
                 PackageOperation.Refresh();
-                CheckForUpdates();
+                Releases.Refresh();
             }) { tooltip = "Refresh packages and check for releases" };
             refresh.AddToClassList("mwm-refresh");
             refresh.Add(EditorIcon("Refresh", "↻"));
             header.Add(refresh);
-            managerUpdate = new ToolbarButton(() =>
-            {
-                if (availableVersion != null)
-                    PackageOperation.UpdateManager(availableVersion);
-            });
+            managerUpdate = new ToolbarButton(ReviewManagerUpdate);
             managerUpdate.style.display = DisplayStyle.None;
             header.Add(managerUpdate);
             var manager = new ToolbarMenu { text = "Manager" };
@@ -98,37 +100,46 @@ namespace Mwm.PackageManager.Editor
             try
             {
                 var info = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(MwmPackageManagerWindow).Assembly);
-                Version.TryParse(info.version, out managerVersion);
                 var catalog = JsonConvert.DeserializeObject<Catalog>(
                     File.ReadAllText(Path.Combine(info.resolvedPath, "Editor", "Catalog.json")));
-                entries = catalog.entries;
-                planner = new PackageChangePlanner(entries);
+                offlineEntries = catalog.entries;
             }
             catch (Exception exception)
             {
                 status.text = exception.Message;
                 return;
             }
-            RefreshView();
-            CheckForUpdates();
+            ReleaseIndexChanged();
+            Releases.EnsureChecked();
         }
 
         private void OnEnable()
         {
             PackageOperation.Changed += RefreshView;
             DotweenSetup.Changed += RefreshView;
+            Releases.Changed += ReleaseIndexChanged;
         }
         private void OnDisable()
         {
             PackageOperation.Changed -= RefreshView;
             DotweenSetup.Changed -= RefreshView;
-            foreach (var operation in releaseChecks.Keys)
+            Releases.Changed -= ReleaseIndexChanged;
+        }
+
+        private void ReleaseIndexChanged()
+        {
+            if (offlineEntries == null)
+                return;
+            if (entries == null || renderedIndex != Releases.Current)
             {
-                operation.completed -= CompleteReleaseCheck;
-                operation.webRequest.Abort();
-                operation.webRequest.Dispose();
+                string selectedId = selected?.id;
+                renderedIndex = Releases.Current;
+                entries = renderedIndex?.BuildEntries(Application.unityVersion) ?? offlineEntries;
+                planner = new PackageChangePlanner(entries);
+                selected = entries.FirstOrDefault(entry => entry.id == selectedId);
+                actionError = null;
             }
-            releaseChecks.Clear();
+            RefreshView();
         }
 
         private void RefreshView()
@@ -148,6 +159,27 @@ namespace Mwm.PackageManager.Editor
             RenderStatus();
             RenderList();
             RenderDetails();
+            ProcessPendingReview();
+        }
+
+        private void ProcessPendingReview()
+        {
+            if (pendingReviewId == null || !PackageOperation.Ready || Releases.IsChecking || DotweenSetup.Busy)
+                return;
+            string id = pendingReviewId;
+            pendingReviewId = null;
+            if (id == PackageOperation.PackageId)
+            {
+                ReviewManagerUpdate();
+                return;
+            }
+            var entry = entries.FirstOrDefault(item => item.id == id);
+            if (entry == null)
+                return;
+            search.value = "";
+            Select(entry);
+            if (CanUpdate(entry, GetInstalled(entry)))
+                Plan(false, true);
         }
 
         private void RenderList()
@@ -174,10 +206,10 @@ namespace Mwm.PackageManager.Editor
                 foreach (var entry in group)
                 {
                     var installed = GetInstalled(entry);
-                    string version = installed?.Version ?? entry.version;
+                    string version = installed?.Version ?? (renderedIndex == null ? null : entry.version);
                     bool hasUpdate = HasUpdate(entry, installed);
                     string state = entry.bundle ? BundleState(entry) :
-                        installed == null ? "Available" : hasUpdate ? "Update available" : "Installed";
+                        installed == null ? version == null ? "Release unavailable" : "Available" : hasUpdate ? "Update available" : "Installed";
                     var row = new VisualElement();
                     row.AddToClassList("mwm-row-frame");
                     var item = new Button(() => Select(entry))
@@ -230,8 +262,8 @@ namespace Mwm.PackageManager.Editor
             PackageOperation.Installed != null && PackageOperation.Installed.TryGetValue(entry.id, out var installed)
                 ? installed : null;
 
-        private static bool HasUpdate(Entry entry, InstalledPackage installed) =>
-            !entry.bundle && installed != null && !PackageChangePlanner.Satisfies(installed.Version, entry.version);
+        private bool HasUpdate(Entry entry, InstalledPackage installed) =>
+            renderedIndex != null && !entry.bundle && PackageChangePlanner.IsNewerRelease(installed?.Version, entry.version);
 
         private static bool IsSelectedRoot(Entry entry) =>
             PackageOperation.Selection?.roots.Contains(entry.id) == true;
@@ -267,19 +299,24 @@ namespace Mwm.PackageManager.Editor
             else
             {
                 details.Add(StyledLabel(selected.id, "mwm-id"));
-                string state = installed == null ? "Available" : $"Installed {installed.Version}";
+                string state = installed == null ? "Ready to install" : $"Installed v{installed.Version}";
                 if (HasUpdate(selected, installed))
                     state += " · Update available";
-                details.Add(StyledLabel($"{state}   ·   Catalog {selected.version}", "mwm-version"));
+                string latest = renderedIndex == null ? "Published releases unknown" : selected.version == null
+                    ? "No compatible published release" : $"Latest compatible release v{selected.version}";
+                details.Add(StyledLabel(installed != null || selected.version != null && renderedIndex != null
+                    ? $"{state}   ·   {latest}" : latest, "mwm-version"));
+                if (HasUpdate(selected, installed) && !CanUpdate(selected, installed))
+                    details.Add(StyledLabel("This installation uses a project-managed source. Review it in Unity Package Manager.", "mwm-note"));
             }
 
-            if (PackageOperation.Ready && !PackageOperation.Busy && !DotweenSetup.Busy && releaseChecks.Count == 0)
+            if (PackageOperation.Ready && !PackageOperation.Busy && !DotweenSetup.Busy && !Releases.IsChecking)
             {
                 bool tracked = IsSelectedRoot(selected);
                 var actions = new VisualElement();
                 actions.AddToClassList("mwm-actions");
                 string primary = null;
-                if (selected.bundle)
+                if (renderedIndex != null && selected.bundle)
                 {
                     if (!tracked)
                         primary = "Install bundle";
@@ -290,17 +327,22 @@ namespace Mwm.PackageManager.Editor
                         var members = planner.GetBundleMembers(selected);
                         if (members.Any(member => GetInstalled(member) == null))
                             primary = "Install missing packages";
-                        else if (members.Any(member => CanUpdate(member, GetInstalled(member))))
+                        else if (members.Any(member => HasUpdate(member, GetInstalled(member)) && IsManaged(member, GetInstalled(member))))
                             primary = "Update bundle";
                     }
                 }
-                else if (installed == null)
-                    primary = "Install";
+                else if (renderedIndex != null && !selected.bundle && installed == null && selected.version != null)
+                    primary = $"Install v{selected.version}";
                 else if (CanUpdate(selected, installed))
-                    primary = $"Update to {selected.version}";
+                    primary = $"Update to v{selected.version}";
 
                 if (primary != null)
-                    actions.Add(new Button(() => Plan(false, !selected.bundle && installed != null)) { text = primary });
+                {
+                    var primaryAction = new Button(() => Plan(false, !selected.bundle && installed != null)) { text = primary };
+                    if (HasUpdate(selected, installed))
+                        primaryAction.AddToClassList("mwm-update");
+                    actions.Add(primaryAction);
+                }
                 if (tracked)
                     actions.Add(new Button(() => Plan(true)) { text = "Remove" });
                 if (actions.childCount > 0)
@@ -327,13 +369,18 @@ namespace Mwm.PackageManager.Editor
             review.AddToClassList("mwm-review");
             details.Add(review);
             review.Add(StyledLabel("Proposed changes", "mwm-section-title"));
-            bool setupDotween = selected.dotween && preview.Next.roots.Contains(selected.id) && !DotweenSetup.IsReady;
+            var displayedPlan = preview;
+            bool setupDotween = displayedPlan.Add.ContainsKey("com.mwm.motion.dotween") && !DotweenSetup.IsReady;
             if (setupDotween)
                 review.Add(StyledLabel("Set up DOTween (download the official free release if missing)", "mwm-copy"));
             foreach (var entry in preview.Add)
             {
-                bool update = PackageOperation.Direct.ContainsKey(entry.Key);
-                review.Add(ChangeRow((update ? "Update " : "Add ") + entry.Key,
+                var target = entries.First(item => item.id == entry.Key);
+                var current = GetInstalled(target);
+                bool update = current != null;
+                string change = update ? $"Update {target.title} from v{current.Version} to v{target.version}" :
+                    $"Install {target.title} v{target.version}";
+                review.Add(ChangeRow(change,
                     update ? "↑" : "+", update ? "mwm-change-update" : "mwm-change-add"));
             }
             foreach (var id in preview.Remove)
@@ -342,13 +389,15 @@ namespace Mwm.PackageManager.Editor
                 review.Add(StyledLabel("No package files will change.", "mwm-copy"));
             var apply = new Button(() =>
             {
+                if (preview != displayedPlan || renderedIndex != Releases.Current)
+                    return;
                 actionError = null;
                 if (setupDotween)
-                    DotweenSetup.Apply(preview);
+                    DotweenSetup.Apply(displayedPlan);
                 else
                 {
                     applying = selected;
-                    PackageOperation.Apply(preview);
+                    PackageOperation.Apply(displayedPlan);
                 }
             }) { text = "Apply" };
             apply.AddToClassList("mwm-apply");
@@ -365,8 +414,8 @@ namespace Mwm.PackageManager.Editor
             return row;
         }
 
-        private static bool CanUpdate(Entry entry, InstalledPackage installed) =>
-            HasUpdate(entry, installed) && IsManaged(entry, installed);
+        private bool CanUpdate(Entry entry, InstalledPackage installed) => HasUpdate(entry, installed) &&
+            (IsManaged(entry, installed) || PackageOperation.CanReviewUpdate(entry.id, entry.version));
 
         private void Plan(bool remove, bool keepSelection = false)
         {
@@ -377,7 +426,11 @@ namespace Mwm.PackageManager.Editor
                     roots.Remove(selected.id);
                 else if (!keepSelection)
                     roots.Add(selected.id);
-                preview = planner.Build(PackageOperation.Selection, roots, PackageOperation.Direct, PackageOperation.Installed);
+                string reviewedUpdate = keepSelection ? selected.id : null;
+                var plan = planner.Build(PackageOperation.Selection, roots, PackageOperation.Direct, PackageOperation.Installed, reviewedUpdate);
+                if (renderedIndex == null && plan.Add.Count != 0)
+                    throw new InvalidOperationException("Refresh published releases before applying changes that install packages.");
+                preview = plan;
                 actionError = null;
                 RenderDetails();
                 details.Q<Button>(className: "mwm-apply")?.Focus();
@@ -390,84 +443,32 @@ namespace Mwm.PackageManager.Editor
             }
         }
 
-        private void CheckForUpdates()
+        private PublishedRelease ManagerRelease => renderedIndex?.SelectRelease(PackageOperation.PackageId, Application.unityVersion);
+
+        private void ReviewManagerUpdate()
         {
-            if (releaseChecks.Count != 0 || entries == null)
+            var release = ManagerRelease;
+            if (release == null || !PackageOperation.Ready || Releases.IsChecking || DotweenSetup.Busy ||
+                !PackageOperation.CanReviewUpdate(PackageOperation.PackageId, release.version))
                 return;
 
-            releaseError = null;
-            if (managerVersion != null)
-                RequestRelease("MohammadMahdi-Abdolhosseini/com.mwm.package-manager", null);
-            foreach (var entry in entries)
-            {
-                if (entry.bundle || !Uri.TryCreate(entry.url, UriKind.Absolute, out var source) ||
-                    source.Host != "github.com" || !source.AbsolutePath.EndsWith(".git", StringComparison.Ordinal) ||
-                    source.Fragment != $"#v{entry.version}")
-                    continue;
-
-                string repository = source.AbsolutePath.TrimStart('/');
-                RequestRelease(repository.Substring(0, repository.Length - ".git".Length), entry);
-            }
-            RefreshView();
-        }
-
-        private void RequestRelease(string repository, Entry entry)
-        {
-            var request = UnityWebRequest.Get($"https://api.github.com/repos/{repository}/releases/latest");
-            request.timeout = 10;
-            request.SetRequestHeader("Accept", "application/vnd.github+json");
-            var operation = request.SendWebRequest();
-            releaseChecks.Add(operation, entry);
-            operation.completed += CompleteReleaseCheck;
-        }
-
-        private void CompleteReleaseCheck(AsyncOperation operation)
-        {
-            var check = (UnityWebRequestAsyncOperation)operation;
-            Entry entry = releaseChecks[check];
-            releaseChecks.Remove(check);
-            using var request = check.webRequest;
-            try
-            {
-                if (request.responseCode == 404 && entry != null)
-                    return;
-                if (request.result != UnityWebRequest.Result.Success)
-                    throw new InvalidOperationException(request.error);
-
-                var data = Newtonsoft.Json.Linq.JObject.Parse(request.downloadHandler.text);
-                string tag = (string)data["tag_name"];
-                if (string.IsNullOrEmpty(tag) || !tag.StartsWith("v", StringComparison.Ordinal) ||
-                    !Version.TryParse(tag.Substring(1), out var version) || version.Build < 0 ||
-                    version.Revision >= 0 || tag != $"v{version}")
-                    throw new InvalidOperationException("The latest release has an unsupported version tag.");
-
-                if (entry == null)
-                    availableVersion = version > managerVersion ? version : null;
-                else if (version > Version.Parse(entry.version))
-                {
-                    entry.url = new UriBuilder(entry.url) { Fragment = tag }.Uri.AbsoluteUri;
-                    entry.version = version.ToString();
-                }
-            }
-            catch (Exception exception) when (exception is InvalidOperationException || exception is JsonException)
-            {
-                releaseError ??= $"{entry?.title ?? "MWM Package Manager"}: {exception.Message}";
-            }
-            finally
-            {
-                if (releaseChecks.Count == 0)
-                    RefreshView();
-            }
+            string installed = PackageOperation.Installed[PackageOperation.PackageId].Version;
+            if (EditorUtility.DisplayDialog("Review MWM Package Manager update",
+                    $"Update MWM Package Manager from v{installed} to v{release.version}?", "Apply update", "Cancel") &&
+                release == ManagerRelease && !Releases.IsChecking)
+                PackageOperation.UpdateManager(Version.Parse(release.version));
         }
 
         private void RenderManagerUpdate()
         {
-            bool checking = releaseChecks.Count != 0;
-            refresh.SetEnabled(!checking && !PackageOperation.Busy && !DotweenSetup.Busy);
-            managerUpdate.style.display = availableVersion != null && !checking ? DisplayStyle.Flex : DisplayStyle.None;
-            managerUpdate.text = $"Update to {availableVersion}";
-            managerUpdate.tooltip = $"Update MWM Package Manager from {managerVersion} to {availableVersion}";
-            managerUpdate.SetEnabled(PackageOperation.Ready && !PackageOperation.Busy && !DotweenSetup.Busy);
+            bool ready = PackageOperation.Ready && !Releases.IsChecking && !PackageOperation.Busy && !DotweenSetup.Busy;
+            refresh.SetEnabled(!Releases.IsChecking && !PackageOperation.Busy && !DotweenSetup.Busy);
+            string version = ManagerRelease?.version;
+            bool available = PackageOperation.CanReviewUpdate(PackageOperation.PackageId, version);
+            managerUpdate.style.display = available ? DisplayStyle.Flex : DisplayStyle.None;
+            managerUpdate.text = $"Update manager to v{version}";
+            managerUpdate.tooltip = "Review the MWM Package Manager update";
+            managerUpdate.SetEnabled(ready);
         }
 
         private void RenderStatus()
@@ -477,12 +478,13 @@ namespace Mwm.PackageManager.Editor
                 PackageOperation.HasError ? (actionError == message ? "" : message) :
                 DotweenSetup.Busy ? "Setting up DOTween…" :
                 DotweenSetup.Error != null ? DotweenSetup.Error :
-                releaseChecks.Count != 0 ? "Checking for package updates…" :
-                releaseError != null ? "Some release checks failed. Refresh to retry." :
-                message ?? "";
-            status.tooltip = releaseError ?? "Package operation status";
-            bool working = PackageOperation.Busy || DotweenSetup.Busy || releaseChecks.Count != 0;
-            bool error = !working && (PackageOperation.HasError || DotweenSetup.Error != null || releaseError != null);
+                Releases.IsChecking ? "Checking published MWM releases…" :
+                Releases.Error != null ? (renderedIndex == null ? "Published releases are unavailable. Refresh to retry." :
+                    $"Showing cached releases · checked {Releases.CheckedText}") :
+                message ?? (Releases.CheckedText == null ? "" : $"Releases checked {Releases.CheckedText}");
+            status.tooltip = Releases.Error ?? "Package operation status";
+            bool working = PackageOperation.Busy || DotweenSetup.Busy || Releases.IsChecking;
+            bool error = !working && (PackageOperation.HasError || DotweenSetup.Error != null || Releases.Error != null);
             status.EnableInClassList("mwm-status-error", error);
             statusIcon.Clear();
             statusIcon.style.display = string.IsNullOrEmpty(status.text) ? DisplayStyle.None : DisplayStyle.Flex;
