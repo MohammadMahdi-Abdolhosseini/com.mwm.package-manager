@@ -55,6 +55,15 @@ class BuildReleaseIndexTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "HTTP 403"):
             build_release_index(self.catalog, github, {}, self.now)
 
+    def test_publisher_rejects_empty_bundles_and_uninstallable_dependencies(self):
+        bundle = {"id": "com.mwm.bundle.example", "title": "Example bundle", "requires": []}
+        with self.assertRaisesRegex(ValueError, "empty bundle"):
+            build_release_index(dict(self.catalog, bundles=[bundle]), FakeGitHub(), {}, self.now)
+        github = FakeGitHub()
+        github.manifest = lambda repo, ref: {"name": repo, "version": ref["sha"][1:], "dependencies": {repo: "1.0.0"}}
+        with self.assertRaisesRegex(ValueError, "MWM dependency"):
+            build_release_index(self.catalog, github, {}, self.now)
+
     def test_reuses_verified_metadata_and_removes_withdrawn_releases(self):
         github = FakeGitHub()
         cache = {}

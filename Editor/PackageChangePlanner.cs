@@ -22,6 +22,7 @@ namespace Mwm.PackageManager.Editor
         public bool bundle;
         public bool dotween;
         public Requirement[] requires;
+        internal bool keepInstalled;
     }
 
     internal sealed class ProjectSelection
@@ -34,7 +35,7 @@ namespace Mwm.PackageManager.Editor
     internal sealed class InstalledPackage
     {
         public string Version;
-        public string[] Dependencies;
+        public Requirement[] Dependencies = Array.Empty<Requirement>();
         public bool Embedded;
     }
 
@@ -64,19 +65,43 @@ namespace Mwm.PackageManager.Editor
 
         public PackagePlan Build(ProjectSelection current, IEnumerable<string> roots,
             IReadOnlyDictionary<string, string> direct, IReadOnlyDictionary<string, InstalledPackage> installed,
-            string approvedUpdateId = null)
+            string approvedUpdateId = null, string actionRootId = null)
         {
             var rootList = roots.Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList();
-            var desired = Resolve(approvedUpdateId == null ? rootList : rootList.Append(approvedUpdateId));
-            if (approvedUpdateId != null && (!direct.TryGetValue(approvedUpdateId, out var externalSource) ||
+            if (approvedUpdateId != null && (!catalog.TryGetValue(approvedUpdateId, out var update) ||
+                    !direct.TryGetValue(approvedUpdateId, out var externalSource) ||
                     !ReleaseIndex.IsCanonicalPin(approvedUpdateId, externalSource) ||
                     !installed.TryGetValue(approvedUpdateId, out var externalPackage) || externalPackage.Embedded ||
-                    !IsNewerRelease(externalPackage.Version, desired[approvedUpdateId].version)))
+                    !IsNewerRelease(externalPackage.Version, update.version)))
                 throw new InvalidOperationException($"{approvedUpdateId} no longer has an eligible Git update. Refresh and review it again.");
 
-            var minimums = desired.Values.SelectMany(entry => entry.requires)
-                .GroupBy(requirement => requirement.id)
-                .ToDictionary(group => group.Key, group => group.Max(requirement => Version.Parse(requirement.version)));
+            var desired = new Dictionary<string, Entry>();
+            var visiting = new HashSet<string>();
+            string focus = approvedUpdateId ?? actionRootId;
+            IEnumerable<string> affected = focus == null ? rootList.Except(current.roots) : new[] { focus };
+            foreach (var id in affected)
+                Visit(id, desired, visiting, entry => SelectTarget(entry, allowUpdate: true));
+            foreach (var id in rootList)
+                Visit(id, desired, visiting, entry => SelectTarget(entry, allowUpdate: false));
+
+            Entry SelectTarget(Entry entry, bool allowUpdate)
+            {
+                if (entry.bundle || !installed.TryGetValue(entry.id, out var package))
+                    return entry;
+                direct.TryGetValue(entry.id, out var source);
+                bool independent = (source != null || package.Embedded) && !IsOwned(current, entry.id, source, package);
+                if (allowUpdate && IsNewerRelease(package.Version, entry.version) &&
+                    (!independent || entry.id == approvedUpdateId))
+                    return entry;
+                return new Entry
+                {
+                    id = entry.id,
+                    version = package.Version,
+                    keepInstalled = true,
+                    requires = package.Dependencies.Where(dependency => catalog.ContainsKey(dependency.id) &&
+                        ReleaseIndex.TryStableVersion(dependency.version, out _)).ToArray()
+                };
+            }
 
             var plan = new PackagePlan
             {
@@ -89,8 +114,14 @@ namespace Mwm.PackageManager.Editor
                     continue;
                 direct.TryGetValue(entry.id, out var source);
                 installed.TryGetValue(entry.id, out var package);
-                bool owned = source != null && current.owned.TryGetValue(entry.id, out var previous) &&
-                    previous == source && package?.Embedded != true;
+                bool owned = IsOwned(current, entry.id, source, package);
+
+                if (entry.keepInstalled)
+                {
+                    if (owned)
+                        plan.Next.owned.Add(entry.id, source);
+                    continue;
+                }
 
                 if (!owned && entry.id == approvedUpdateId)
                 {
@@ -98,18 +129,7 @@ namespace Mwm.PackageManager.Editor
                     continue;
                 }
                 if (!owned && (source != null || package?.Embedded == true))
-                {
-                    if (minimums.TryGetValue(entry.id, out var minimum) && !Satisfies(package?.Version, minimum.ToString()))
-                        throw new InvalidOperationException($"{entry.id} needs {minimum} or newer. Review its existing installation first.");
-                    continue;
-                }
-
-                if (owned && Version.TryParse(package?.Version, out var installedVersion) &&
-                    installedVersion > Version.Parse(entry.version))
-                {
-                    plan.Next.owned.Add(entry.id, source);
-                    continue;
-                }
+                    throw new InvalidOperationException($"The existing installation of {entry.id} could not be resolved. Review its source first.");
                 if (source == null || source != entry.url)
                     plan.Add.Add(entry.id, entry.url);
                 plan.Next.owned.Add(entry.id, entry.url);
@@ -127,7 +147,7 @@ namespace Mwm.PackageManager.Editor
                     if (removals.Contains(item.Key))
                         continue;
                     foreach (var dependency in item.Value.Dependencies)
-                        changed |= removals.Remove(dependency);
+                        changed |= removals.Remove(dependency.id);
                 }
             } while (changed);
 
@@ -143,8 +163,15 @@ namespace Mwm.PackageManager.Editor
             return plan;
         }
 
-        internal IEnumerable<Entry> GetBundleMembers(Entry bundle) =>
-            Resolve(new[] { bundle.id }, checkVersions: false).Values.Where(entry => !entry.bundle);
+        internal IEnumerable<Entry> GetBundleMembers(Entry bundle)
+        {
+            var result = new Dictionary<string, Entry>();
+            Visit(bundle.id, result, new HashSet<string>());
+            return result.Values.Where(entry => !entry.bundle);
+        }
+
+        private static bool IsOwned(ProjectSelection current, string id, string source, InstalledPackage package) =>
+            source != null && package?.Embedded != true && current.owned.TryGetValue(id, out var previous) && previous == source;
 
         internal static bool IsNewerRelease(string installed, string available) =>
             ReleaseIndex.TryStableVersion(installed, out var current) &&
@@ -156,33 +183,25 @@ namespace Mwm.PackageManager.Editor
                 Version.TryParse(minimum, out var required) && version >= required;
         }
 
-        private Dictionary<string, Entry> Resolve(IEnumerable<string> roots, bool checkVersions = true)
-        {
-            var result = new Dictionary<string, Entry>();
-            var visiting = new HashSet<string>();
-            foreach (var root in roots)
-                Visit(root, result, visiting, checkVersions);
-            return result;
-        }
-
-        private void Visit(string id, Dictionary<string, Entry> result, HashSet<string> visiting, bool checkVersions)
+        private void Visit(string id, Dictionary<string, Entry> result, HashSet<string> visiting, Func<Entry, Entry> choose = null)
         {
             if (result.ContainsKey(id))
                 return;
             if (!visiting.Add(id))
             {
-                if (checkVersions)
+                if (choose != null)
                     throw new InvalidOperationException($"Circular catalog dependency at {id}.");
                 return;
             }
-            if (!catalog.TryGetValue(id, out var package))
+            if (!catalog.TryGetValue(id, out var available))
                 throw new InvalidOperationException($"Invalid catalog entry for {id}.");
-            if (checkVersions && !package.bundle && !Version.TryParse(package.version, out _))
+            var package = choose?.Invoke(available) ?? available;
+            if (choose != null && !package.bundle && !package.keepInstalled && !Version.TryParse(package.version, out _))
                 throw new InvalidOperationException($"No compatible published release of {id} is available for this Unity version.");
             foreach (var dependency in package.requires)
             {
-                Visit(dependency.id, result, visiting, checkVersions);
-                if (checkVersions && !result[dependency.id].bundle && !Satisfies(result[dependency.id].version, dependency.version))
+                Visit(dependency.id, result, visiting, choose);
+                if (choose != null && !result[dependency.id].bundle && !Satisfies(result[dependency.id].version, dependency.version))
                     throw new InvalidOperationException($"{id} requires {dependency.id} {dependency.version}.");
             }
             visiting.Remove(id);

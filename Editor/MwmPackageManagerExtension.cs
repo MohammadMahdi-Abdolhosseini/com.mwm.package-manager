@@ -58,14 +58,22 @@ namespace Mwm.PackageManager.Editor
 
         public void OnPackageAddedOrUpdated(UnityEditor.PackageManager.PackageInfo packageInfo)
         {
+            ScheduleInstalledRefresh();
             if (selected?.name == packageInfo.name)
                 OnPackageSelectionChange(packageInfo);
         }
 
         public void OnPackageRemoved(UnityEditor.PackageManager.PackageInfo packageInfo)
         {
+            ScheduleInstalledRefresh();
             if (selected?.name == packageInfo.name)
                 OnPackageSelectionChange(null);
+        }
+
+        private static void ScheduleInstalledRefresh()
+        {
+            EditorApplication.delayCall -= PackageOperation.Refresh;
+            EditorApplication.delayCall += PackageOperation.Refresh;
         }
 
         internal static PublishedRelease AvailableUpdate(ReleaseIndex index, string id, string installed,

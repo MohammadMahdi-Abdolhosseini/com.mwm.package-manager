@@ -268,8 +268,12 @@ namespace Mwm.PackageManager.Editor
         private static bool IsSelectedRoot(Entry entry) =>
             PackageOperation.Selection?.roots.Contains(entry.id) == true;
 
-        private static string BundleState(Entry entry) =>
-            IsSelectedRoot(entry) ? "Selected catalog bundle" : "Catalog bundle";
+        private string BundleState(Entry entry)
+        {
+            if (renderedIndex != null && planner.GetBundleMembers(entry).Any(member => member.version == null && GetInstalled(member) == null))
+                return "Bundle has unavailable packages";
+            return IsSelectedRoot(entry) ? "Selected catalog bundle" : "Catalog bundle";
+        }
 
         private static bool IsManaged(Entry entry, InstalledPackage installed) =>
             installed?.Embedded != true &&
@@ -318,7 +322,10 @@ namespace Mwm.PackageManager.Editor
                 string primary = null;
                 if (renderedIndex != null && selected.bundle)
                 {
-                    if (!tracked)
+                    string bundleIssue = CheckBundle(selected);
+                    if (bundleIssue != null)
+                        details.Add(new HelpBox(bundleIssue, HelpBoxMessageType.Warning));
+                    else if (!tracked)
                         primary = "Install bundle";
                     else if (installed != null && IsManaged(selected, installed))
                         primary = "Migrate bundle";
@@ -404,6 +411,21 @@ namespace Mwm.PackageManager.Editor
             review.Add(apply);
         }
 
+        private string CheckBundle(Entry bundle)
+        {
+            try
+            {
+                var selection = PackageOperation.Selection;
+                planner.Build(selection, selection.roots.Append(bundle.id), PackageOperation.Direct,
+                    PackageOperation.Installed, actionRootId: bundle.id);
+                return null;
+            }
+            catch (InvalidOperationException exception)
+            {
+                return exception.Message;
+            }
+        }
+
         private static VisualElement ChangeRow(string text, string symbol, string className)
         {
             var row = new VisualElement();
@@ -427,7 +449,8 @@ namespace Mwm.PackageManager.Editor
                 else if (!keepSelection)
                     roots.Add(selected.id);
                 string reviewedUpdate = keepSelection ? selected.id : null;
-                var plan = planner.Build(PackageOperation.Selection, roots, PackageOperation.Direct, PackageOperation.Installed, reviewedUpdate);
+                var plan = planner.Build(PackageOperation.Selection, roots, PackageOperation.Direct, PackageOperation.Installed,
+                    reviewedUpdate, remove ? null : selected.id);
                 if (renderedIndex == null && plan.Add.Count != 0)
                     throw new InvalidOperationException("Refresh published releases before applying changes that install packages.");
                 preview = plan;

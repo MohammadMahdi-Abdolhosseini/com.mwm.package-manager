@@ -143,7 +143,11 @@ namespace Mwm.PackageManager.Editor
                 Installed = request.Result.ToDictionary(package => package.name, package => new InstalledPackage
                 {
                     Version = package.version,
-                    Dependencies = package.dependencies.Select(dependency => dependency.name).ToArray(),
+                    Dependencies = package.dependencies.Select(dependency => new Requirement
+                    {
+                        id = dependency.name,
+                        version = dependency.version
+                    }).ToArray(),
                     Embedded = package.source == PackageSource.Embedded
                 });
                 if (journal != null)

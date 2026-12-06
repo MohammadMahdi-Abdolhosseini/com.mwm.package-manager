@@ -76,12 +76,13 @@ def validate_title(title):
     return title
 
 
-def validate_requirements(requirements, package_ids):
+def validate_requirements(requirements, package_ids, owner):
     seen = set()
     for requirement in requirements:
         dependency = requirement["id"]
-        if dependency not in package_ids or dependency in seen:
-            raise ValueError(f"Unknown or duplicate MWM dependency {dependency}")
+        if (dependency not in package_ids or dependency in seen or
+                dependency in (owner, "com.mwm.package-manager")):
+            raise ValueError(f"Invalid MWM dependency {dependency} for {owner}")
         require_version(requirement["version"])
         seen.add(dependency)
 
@@ -97,7 +98,7 @@ def release_record(manifest, package_id, tag, package_ids):
     requirements = [dict(id=name, version=required)
                     for name, required in sorted(manifest.get("dependencies", {}).items())
                     if name.startswith("com.mwm.")]
-    validate_requirements(requirements, package_ids)
+    validate_requirements(requirements, package_ids, package_id)
     return dict(version=version, tag=tag, minimumUnity=f"{unity}.{unity_release}" if unity_release else unity,
                 requires=requirements)
 
@@ -142,11 +143,11 @@ def build_release_index(catalog, github, cache, now):
     for bundle in bundles:
         identifier = bundle["id"]
         validate_identity(identifier)
-        if not identifier.startswith("com.mwm.bundle.") or identifier in bundle_ids:
-            raise ValueError(f"Invalid or duplicate bundle {identifier}")
+        if not identifier.startswith("com.mwm.bundle.") or identifier in bundle_ids or not bundle["requires"]:
+            raise ValueError(f"Invalid, duplicate or empty bundle {identifier}")
         bundle_ids.add(identifier)
         validate_title(bundle["title"])
-        validate_requirements(bundle["requires"], package_ids)
+        validate_requirements(bundle["requires"], package_ids, identifier)
     for package in fixed_packages:
         if package["id"] != "com.mwm.poolakey.unity" or package["releases"] != [
                 dict(version="0.1.0", tag="mwm-upm-v0.1.0", minimumUnity="6000.0", requires=[])]:
