@@ -1,0 +1,59 @@
+name: Publish MWM release index
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'ReleaseIndex~/**'
+      - '.github/workflows/release-index.yml'
+
+concurrency:
+  group: mwm-release-index
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: .cache/release-manifests.json
+          key: 'mwm-release-manifests-v1-${{ github.run_id }}'
+          restore-keys: mwm-release-manifests-v1-
+      - name: Test release index builder
+        run: python -B -m unittest discover -s 'ReleaseIndex~' -p 'test_*.py'
+      - name: Generate release index
+        env:
+          MWM_INDEX_READ_TOKEN: ${{ secrets.MWM_INDEX_READ_TOKEN }}
+        run: |
+          test -n "$MWM_INDEX_READ_TOKEN" || { echo 'Set MWM_INDEX_READ_TOKEN before deploying.'; exit 1; }
+          python -B 'ReleaseIndex~/build_release_index.py' --catalog 'ReleaseIndex~/catalog.json' --output site/releases-v1.json --cache .cache/release-manifests.json
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

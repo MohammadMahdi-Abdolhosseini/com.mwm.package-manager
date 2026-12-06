@@ -1,0 +1,117 @@
+{
+  "packages": [
+    "com.mwm.economy",
+    "com.mwm.ui.ugui",
+    "com.mwm.analytics",
+    "com.mwm.android-store-builds",
+    "com.mwm.audio",
+    "com.mwm.audio.ugui",
+    "com.mwm.level-progression",
+    "com.mwm.motion",
+    "com.mwm.motion.dotween",
+    "com.mwm.persistence",
+    "com.mwm.pool",
+    "com.mwm.purchases",
+    "com.mwm.purchases.bazaar",
+    "com.mwm.purchases.myket",
+    "com.mwm.scene",
+    "com.mwm.store-listings",
+    "com.mwm.tick",
+    "com.mwm.ui.particles",
+    "com.mwm.package-manager"
+  ],
+  "bundles": [
+    {
+      "id": "com.mwm.bundle.audio",
+      "title": "MWM Audio Bundle",
+      "requires": [
+        {
+          "version": "0.1.0",
+          "id": "com.mwm.audio"
+        },
+        {
+          "version": "0.1.0",
+          "id": "com.mwm.audio.ugui"
+        }
+      ]
+    },
+    {
+      "id": "com.mwm.bundle.motions",
+      "title": "MWM Motions Bundle",
+      "requires": [
+        {
+          "version": "0.1.3",
+          "id": "com.mwm.motion"
+        }
+      ]
+    },
+    {
+      "id": "com.mwm.bundle.payments",
+      "title": "MWM Payments & Storefront Bundle",
+      "requires": [
+        {
+          "version": "0.1.3",
+          "id": "com.mwm.purchases"
+        },
+        {
+          "version": "0.1.3",
+          "id": "com.mwm.purchases.bazaar"
+        },
+        {
+          "version": "0.1.2",
+          "id": "com.mwm.purchases.myket"
+        },
+        {
+          "version": "0.1.2",
+          "id": "com.mwm.store-listings"
+        },
+        {
+          "version": "0.1.3",
+          "id": "com.mwm.android-store-builds"
+        }
+      ]
+    },
+    {
+      "id": "com.mwm.bundle.persistence",
+      "title": "MWM Persistence Bundle",
+      "requires": [
+        {
+          "version": "0.1.3",
+          "id": "com.mwm.persistence"
+        },
+        {
+          "version": "0.1.1",
+          "id": "com.mwm.level-progression"
+        }
+      ]
+    },
+    {
+      "id": "com.mwm.bundle.runtime",
+      "title": "MWM Runtime Bundle",
+      "requires": [
+        {
+          "version": "0.1.2",
+          "id": "com.mwm.pool"
+        },
+        {
+          "version": "0.4.1",
+          "id": "com.mwm.tick"
+        }
+      ]
+    }
+  ],
+  "fixedPackages": [
+    {
+      "id": "com.mwm.poolakey.unity",
+      "title": "Poolakey Unity Bridge",
+      "releases": [
+        {
+          "version": "0.1.0",
+          "tag": "mwm-upm-v0.1.0",
+          "minimumUnity": "6000.0",
+          "requires": []
+        }
+      ]
+    }
+  ]
+}

@@ -38,3 +38,18 @@ jobs:
           ' CHANGELOG.md > release-notes.md
           grep -q '[^[:space:]]' release-notes.md
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$display_name $version" --notes-file release-notes.md
+
+  refresh-index:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Refresh the MWM release index
+        env:
+          GH_TOKEN: ${{ secrets.MWM_INDEX_DISPATCH_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::notice::The release index will refresh on its scheduled rebuild.'
+            exit 0
+          fi
+          gh workflow run release-index.yml --repo MohammadMahdi-Abdolhosseini/com.mwm.package-manager --ref main
