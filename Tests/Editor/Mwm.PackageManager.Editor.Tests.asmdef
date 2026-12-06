@@ -1,0 +1,6 @@
+{
+  "name": "Mwm.PackageManager.Editor.Tests",
+  "references": ["Mwm.PackageManager.Editor"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}
