@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9
+
+- Discover compatible stable releases for the whole MWM catalog through one shared release index. Label cached release data when refresh fails.
+- Display available MWM Git updates in Unity Package Manager and open the existing MWM change preview from the package details.
+- Allow explicitly reviewed updates to independent MWM Git pins while preserving project ownership.
+
 ## [0.1.8]
 
 - Add MWM Economy and MWM uGUI to the package catalog.
